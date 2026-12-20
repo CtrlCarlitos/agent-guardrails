@@ -1377,6 +1377,9 @@ func checkRmRf(s Simple, tc ToolCall, pol *policy.Policy) *policy.Verdict {
 			return &policy.Verdict{Decision: policy.Deny, RuleID: "P1.rm-rf",
 				Reason: "recursive/forced rm of a path outside the repo and configured safe roots: " + raw}
 		}
+		if !s.Unresolved && !s.findCallback && containsGitWorktree(candidate, tc.RepoRoot) {
+			return ask("P2.git-worktree-remove", "recursive/forced rm targets a git repository or worktree: "+raw)
+		}
 	}
 	return nil
 }
@@ -1921,6 +1924,9 @@ func checkFindActions(parsed findActionParseResult, s Simple, tc ToolCall, pol *
 		}
 		if authorized, _ := authorizedPath(candidate, "", nil, systemTempRoots(), false); !authorized {
 			return ask("P1.find-delete", "find deletion starts outside configured safe roots: "+root)
+		}
+		if !s.Unresolved && !s.findCallback && containsGitWorktree(candidate, tc.RepoRoot) {
+			return ask("P2.git-worktree-remove", "find deletion targets a git repository or worktree: "+root)
 		}
 	}
 	if parsed.uncertaintyReason != "" {

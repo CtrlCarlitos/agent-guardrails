@@ -34,3 +34,39 @@ func sameRepository(target, repoRoot string) bool {
 	rootInfo, rootErr := os.Stat(rootCommon)
 	return targetErr == nil && rootErr == nil && os.SameFile(targetInfo, rootInfo)
 }
+
+// containsGitWorktree reports whether candidate resolves to a directory that
+// has a .git entry (repo root or linked worktree) or directly contains one.
+func containsGitWorktree(candidate pathCandidate, repoRoot string) bool {
+	if candidate.cwdUnknown && !filepath.IsAbs(candidate.path) {
+		return false
+	}
+	candidatePath, mapped := hostPathForCandidate(candidate, repoRoot)
+	if !mapped {
+		return false
+	}
+	cwd := candidate.cwd
+	if cwd == "" && !filepath.IsAbs(candidatePath) {
+		return false
+	}
+	target, err := filepath.Abs(resolvePath(candidatePath, cwd))
+	if err != nil {
+		return false
+	}
+	if _, err := os.Lstat(filepath.Join(target, ".git")); err == nil {
+		return true
+	}
+	entries, err := os.ReadDir(target)
+	if err != nil {
+		return false
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(target, entry.Name(), ".git")); err == nil {
+			return true
+		}
+	}
+	return false
+}
