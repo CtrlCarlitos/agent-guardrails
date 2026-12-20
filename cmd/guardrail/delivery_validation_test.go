@@ -124,3 +124,113 @@ func TestDeliveryEnableValidatesTheRepositoryContract(t *testing.T) {
 		}
 	})
 }
+
+func TestDeliveryStatusProbesContractAndFinishSurfacesPlanGate(t *testing.T) {
+	savedAPI := deliveryAPI
+	t.Cleanup(func() { deliveryAPI = savedAPI })
+
+	setupEnabled := func(t *testing.T) {
+		t.Helper()
+		enterDeliveryTestRepository(t)
+		testenv.SetConfig(t, t.TempDir())
+		testenv.SetState(t, t.TempDir())
+		if err := os.MkdirAll(filepath.Dir(policy.OperatorConfigPath()), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(policy.OperatorConfigPath(), []byte("approval = 'prompt'\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cwd, err := os.Getwd()
+		if err != nil {
+			t.Fatal(err)
+		}
+		root, err := delivery.CommonRoot(context.Background(), cwd)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := setDeliveryPolicy(root, &policy.DeliveryPolicy{
+			GitHubID: 1, GitHub: "owner/repo", Base: "main", Method: "squash",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Run("status warns on plan-gated rulesets without failing", func(t *testing.T) {
+		setupEnabled(t)
+		deliveryAPI = func(ctx context.Context, path string, body any, out any) error {
+			switch path {
+			case "repos/owner/repo":
+				return json.Unmarshal([]byte(`{"id":1,"full_name":"owner/repo","default_branch":"main","allow_squash_merge":true}`), out)
+			case "repos/owner/repo/rules/branches/main":
+				return fmt.Errorf("GitHub API GET repos/owner/repo/rules/branches/main failed: exit status 1: gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)")
+			}
+			return fmt.Errorf("unexpected API path %s", path)
+		}
+		var out, errOut bytes.Buffer
+		code := cmdDelivery([]string{"status"}, false, nil, &out, &errOut)
+		if code != 0 || !strings.Contains(out.String(), "delivery enabled for") {
+			t.Fatalf("code=%d out=%q err=%q; want exit 0 with enabled status", code, out.String(), errOut.String())
+		}
+		combined := out.String() + errOut.String()
+		if !strings.Contains(combined, "warning: cannot read branch rulesets") || !strings.Contains(combined, "Upgrade to GitHub Pro") {
+			t.Fatalf("combined=%q; want plan-gated rulesets warning", combined)
+		}
+	})
+
+	t.Run("status warns on multiple enabled merge methods without failing", func(t *testing.T) {
+		setupEnabled(t)
+		deliveryAPI = func(ctx context.Context, path string, body any, out any) error {
+			switch path {
+			case "repos/owner/repo":
+				return json.Unmarshal([]byte(`{"id":1,"full_name":"owner/repo","default_branch":"main","allow_squash_merge":true,"allow_merge_commit":true}`), out)
+			case "repos/owner/repo/rules/branches/main":
+				return json.Unmarshal([]byte(`[{"type":"required_status_checks","ruleset_id":9,"parameters":{"strict_required_status_checks_policy":true,"required_status_checks":[{"context":"tests","integration_id":15368}]}}]`), out)
+			case "repos/owner/repo/rulesets/9?includes_parents=true":
+				return json.Unmarshal([]byte(`{"id":9,"enforcement":"active","target":"branch","bypass_actors":[],"current_user_can_bypass":"never"}`), out)
+			}
+			return fmt.Errorf("unexpected API path %s", path)
+		}
+		var out, errOut bytes.Buffer
+		code := cmdDelivery([]string{"status"}, false, nil, &out, &errOut)
+		if code != 0 {
+			t.Fatalf("code=%d err=%q; want exit 0", code, errOut.String())
+		}
+		combined := out.String() + errOut.String()
+		if !strings.Contains(combined, "warning:") || !strings.Contains(combined, "merge, squash") {
+			t.Fatalf("combined=%q; want merge-method warning", combined)
+		}
+	})
+
+	t.Run("status stays offline-safe when API is unavailable", func(t *testing.T) {
+		setupEnabled(t)
+		deliveryAPI = func(ctx context.Context, path string, body any, out any) error {
+			return fmt.Errorf("offline")
+		}
+		var out, errOut bytes.Buffer
+		code := cmdDelivery([]string{"status"}, false, nil, &out, &errOut)
+		if code != 0 || !strings.Contains(out.String(), "delivery enabled for") {
+			t.Fatalf("code=%d out=%q err=%q; want exit 0", code, out.String(), errOut.String())
+		}
+	})
+
+	t.Run("check and finish surface plan-gated remedy", func(t *testing.T) {
+		setupEnabled(t)
+		head := strings.Repeat("a", 40)
+		deliveryAPI = func(ctx context.Context, path string, body any, out any) error {
+			switch path {
+			case "repos/owner/repo":
+				return json.Unmarshal([]byte(`{"id":1,"full_name":"owner/repo","default_branch":"main","allow_squash_merge":true}`), out)
+			case "repos/owner/repo/pulls/7":
+				return json.Unmarshal([]byte(`{"number":7,"state":"open","draft":false,"merged":false,"mergeable":true,"mergeable_state":"clean","changed_files":1,"head":{"sha":"`+head+`","ref":"topic","repo":{"id":1}},"base":{"ref":"main","sha":"`+strings.Repeat("b", 40)+`","repo":{"id":1}}}`), out)
+			case "repos/owner/repo/rules/branches/main":
+				return fmt.Errorf("GitHub API GET repos/owner/repo/rules/branches/main failed: exit status 1: gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)")
+			}
+			return fmt.Errorf("unexpected API path %s", path)
+		}
+		var out, errOut bytes.Buffer
+		code := cmdDelivery([]string{"check", "--pr", "7", "--head", head}, false, nil, &out, &errOut)
+		if code != 1 || !strings.Contains(errOut.String(), "Upgrade to GitHub Pro") || !strings.Contains(errOut.String(), "make the repository public, upgrade the plan, or add branch rulesets") {
+			t.Fatalf("code=%d err=%q; want surfaced 403 and rulesets remedy", code, errOut.String())
+		}
+	})
+}

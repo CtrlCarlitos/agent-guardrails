@@ -6,6 +6,14 @@ explicitly in **Breaking** notes.
 
 ## Unreleased
 
+### Delivery
+- **Surface `delivery status` contract warnings, `mergeable_state` / `draft` reasons, and plan-gated ruleset remedies (#730).**
+  `guardrail delivery status` now probes the repository's live merge methods
+  and branch rulesets (warning without failing when offline or misconfigured),
+  `delivery.Inspect` names why a PR is not green and mergeable
+  (`draft`, `state=...`, `mergeable_state=...`), and `delivery check`/`finish`
+  reuse `enable`'s remedy when GitHub returns HTTP 403 on `rules/branches/`.
+
 ### Testing
 - **The repo's session-scratch ignore list is pinned by a test (#724).**
   `test/gitignore_test.go` runs `git check-ignore` for the repo-root
