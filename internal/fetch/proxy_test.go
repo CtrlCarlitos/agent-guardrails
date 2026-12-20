@@ -82,3 +82,16 @@ func TestFetchAsksBeforeFollowingUnapprovedRedirect(t *testing.T) {
 		t.Fatalf("Fetch = %+v, %v", verdict, err)
 	}
 }
+
+func TestAllowedHostSupportsWildcardLocalhost(t *testing.T) {
+	pol := &policy.Policy{Slots: policy.Slots{WebHosts: []string{"*.localhost"}}}
+	if !allowedHost("acme-demo.localhost", pol) {
+		t.Fatal("acme-demo.localhost should match *.localhost")
+	}
+	if allowedHost("localhost", pol) != true {
+		t.Fatal("localhost should always be allowed")
+	}
+	if allowedHost("example.com", pol) {
+		t.Fatal("example.com should not match *.localhost")
+	}
+}

@@ -159,7 +159,7 @@ func parseLifecycleCommand(command string) (Action, bool) {
 }
 
 var nightUntilCommand = regexp.MustCompile(`\Aguardrail night on --until ([0-2][0-9]:[0-5][0-9])\z`)
-var hostList = `[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+`
+var hostList = `(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+|\*\.localhost)`
 var webHostBatch = regexp.MustCompile(`\A` + hostList + `(?:,` + hostList + `)*\z`)
 
 // parseWebHostCommand recognises `guardrail egress grant|revoke` with exactly one
@@ -181,7 +181,7 @@ func parseWebHostCommand(command string) (verb, scope, hosts string, ok bool) {
 	}
 	for i := 0; i < len(command); i++ {
 		c := command[i]
-		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '.' || c == ',' || c == '=' || c == '-' || c == ' ') {
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '.' || c == ',' || c == '=' || c == '-' || c == '*' || c == ' ') {
 			return "", "", "", false
 		}
 	}

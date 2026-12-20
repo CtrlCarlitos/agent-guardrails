@@ -6,6 +6,13 @@ explicitly in **Breaking** notes.
 
 ## Unreleased
 
+### Policy
+- **Support explicit `*.localhost` wildcard grants in `ValidateWebHost`, `guardrail egress grant`, and `guardrail fetch` (#731).**
+  `policy.ValidateWebHost` now accepts `*.localhost` (RFC 6761 loopback,
+  still rejecting `*`, `**`, and external domain wildcards like `*.example.com`),
+  `operator_action` accepts `*.localhost` in `guardrail egress grant`, and
+  `internal/fetch` matches `WebHosts` patterns via `doublestar.Match`.
+
 ### Testing
 - **The repo's session-scratch ignore list is pinned by a test (#724).**
   `test/gitignore_test.go` runs `git check-ignore` for the repo-root
