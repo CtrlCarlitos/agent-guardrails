@@ -251,6 +251,9 @@ func checkPSRemoveItem(s Simple, tc ToolCall, pol *policy.Policy) *policy.Verdic
 				return &policy.Verdict{Decision: policy.Deny, RuleID: "P1.rm-rf",
 					Reason: "recursive/forced rm of a path outside the repo and configured safe roots: " + op}
 			}
+			if !s.Unresolved && containsGitWorktree(candidate, tc.RepoRoot) {
+				return ask("P2.git-worktree-remove", "recursive/forced delete targets a git repository or worktree: "+op)
+			}
 		}
 		return nil
 	}

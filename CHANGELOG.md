@@ -6,6 +6,12 @@ explicitly in **Breaking** notes.
 
 ## Unreleased
 
+### Policy
+- **Gate recursive deletes (`rm -rf`, `find -delete`, `Remove-Item -Recurse`) targeting a git repository or linked worktree under temp roots (#729).**
+  Deleting a directory that has a `.git` entry or directly contains one now
+  asks under `P2.git-worktree-remove` instead of passing through the temp-root
+  exemption, matching `git worktree remove`.
+
 ### Testing
 - **The repo's session-scratch ignore list is pinned by a test (#724).**
   `test/gitignore_test.go` runs `git check-ignore` for the repo-root

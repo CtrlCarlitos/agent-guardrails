@@ -1,6 +1,9 @@
 package engine
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"runtime"
 	"testing"
 
@@ -202,4 +205,38 @@ func ruleOf(v *policy.Verdict) string {
 		return ""
 	}
 	return v.RuleID
+}
+
+func TestRemoveItemRecurseWithFilterGatesGitWorktreeUnderTemp(t *testing.T) {
+	scratch := t.TempDir()
+	mainRepo := filepath.Join(scratch, "fixture")
+	wtDir := filepath.Join(scratch, "wt-dirty")
+	runGit := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	if err := os.MkdirAll(mainRepo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	runGit(mainRepo, "init")
+	runGit(mainRepo, "config", "user.email", "test@example.com")
+	runGit(mainRepo, "config", "user.name", "Test")
+	runGit(mainRepo, "commit", "--allow-empty", "-m", "init")
+	runGit(mainRepo, "worktree", "add", "-b", "topic", wtDir)
+
+	otherRepo := filepath.Join(scratch, "other-repo")
+	if err := os.MkdirAll(otherRepo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := `Remove-Item -Recurse -Force -Filter * ` + wtDir
+	v := checkBash(ToolCall{
+		Plane: "claude", Tool: "Bash", NativeTool: "PowerShell",
+		Command: cmd, CWD: otherRepo, RepoRoot: otherRepo,
+	}, bashPol())
+	if v == nil || v.Decision != policy.Ask || v.RuleID != "P2.git-worktree-remove" {
+		t.Fatalf("%s -> %+v, want ask/P2.git-worktree-remove", cmd, v)
+	}
 }
