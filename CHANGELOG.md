@@ -6,6 +6,13 @@ explicitly in **Breaking** notes.
 
 ## Unreleased
 
+### Policy
+- **Allow read-only `--help`/`-h` on guarded `guardrail` subcommands, gate out-of-repo `sed -i`, and name the offending fragment in `P3.unresolved` (#732).**
+  `P5.self-config` no longer denies `guardrail <subcommand...> --help|-h` when
+  no flags precede the help flag; `sed -i` out-of-repo writes now ask under
+  `P1.out-of-repo-write` consistently with redirects; and `P3.unresolved`
+  reasons include the offending statement fragment in compound commands.
+
 ### Testing
 - **The repo's session-scratch ignore list is pinned by a test (#724).**
   `test/gitignore_test.go` runs `git check-ignore` for the repo-root

@@ -47,7 +47,7 @@ func releaseOlder(a, b string) (older, ok bool) {
 // operator's. Interpreter input or a terminal wrapper naming either cannot be
 // judged by version, so it is refused as well.
 func checkGuardrailUpdate(s Simple, command string) *policy.Verdict {
-	if len(s.Argv) >= 2 && head(s.Argv) == "guardrail" {
+	if len(s.Argv) >= 2 && head(s.Argv) == "guardrail" && !harmlessHelpInvocation(s) {
 		switch strings.ToLower(s.Argv[1]) {
 		case "rollback":
 			return &policy.Verdict{Decision: policy.Deny, RuleID: "P5.self-config",
