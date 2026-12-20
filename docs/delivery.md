@@ -21,6 +21,8 @@ guardrail delivery enable --github CtrlCarlitos/agent-guardrails --base main --m
 guardrail delivery status
 ```
 
+`guardrail delivery status` prints the stored authorization and probes the repository's live merge methods and branch rulesets (warning without failing if the API is offline or the contract cannot be satisfied).
+
 Choose protected globs for the actual scripts/configuration that define CI in
 this repository; the example paths are not an automatically inferred dependency
 closure. Workflows, local Actions, CODEOWNERS and `guardrail.toml` are protected

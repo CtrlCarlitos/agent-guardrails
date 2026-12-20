@@ -3,6 +3,7 @@ package engine
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -2700,5 +2701,50 @@ func TestSedInPlaceOutOfRepoAsks(t *testing.T) {
 	}
 	if v := evalBash(t, `sed 's/a/b/' /etc/hosts`); v != nil {
 		t.Fatalf("read-only sed -> %+v, want allow", v)
+	}
+}
+
+func TestRmRfAndFindDeleteGateGitWorktreeUnderTemp(t *testing.T) {
+	scratch := t.TempDir()
+	mainRepo := filepath.Join(scratch, "fixture")
+	wtDir := filepath.Join(scratch, "wt-dirty")
+	runGit := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	if err := os.MkdirAll(mainRepo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	runGit(mainRepo, "init")
+	runGit(mainRepo, "config", "user.email", "test@example.com")
+	runGit(mainRepo, "config", "user.name", "Test")
+	runGit(mainRepo, "commit", "--allow-empty", "-m", "init")
+	runGit(mainRepo, "worktree", "add", "-b", "topic", wtDir)
+	if err := os.WriteFile(filepath.Join(wtDir, "untracked.txt"), []byte("wip"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	otherRepo := t.TempDir()
+
+	for _, tc := range []struct {
+		name string
+		cmd  string
+	}{
+		{"rm -rf worktree", "rm -rf " + filepath.ToSlash(wtDir)},
+		{"rm -rf parent of worktree", "rm -rf " + filepath.ToSlash(scratch)},
+		{"find -delete worktree", "find " + filepath.ToSlash(wtDir) + " -delete"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := checkBash(ToolCall{
+				Plane: "claude", Tool: "Bash",
+				Command: tc.cmd, CWD: otherRepo, RepoRoot: otherRepo,
+			}, bashPol())
+			if v == nil || v.Decision != policy.Ask || v.RuleID != "P2.git-worktree-remove" {
+				t.Fatalf("%s -> %+v, want ask/P2.git-worktree-remove", tc.cmd, v)
+			}
+		})
 	}
 }
