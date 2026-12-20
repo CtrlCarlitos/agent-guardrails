@@ -1,8 +1,11 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -272,8 +275,65 @@ func operatorNextStep(rec audit.Record, records []audit.Record) string {
 		}
 		return fmt.Sprintf("to authorize exactly this command once instead of approving it in chat, from the operator's own terminal: guardrail approvals grant --repo %s --rule %s --command %s",
 			shellQuote(rec.RepoRoot), rec.RuleID, shellQuote(rec.Command))
+	case policy.Deny:
+		if rec.RuleID == "P6.egress" && rec.RepoRoot != "" {
+			return explainEgressDeny(rec)
+		}
 	}
 	return ""
+}
+
+func explainEgressDeny(rec audit.Record) string {
+	const marker = "network access to a non-allowlisted host: "
+	idx := strings.Index(rec.Reason, marker)
+	if idx < 0 {
+		return ""
+	}
+	host := rec.Reason[idx+len(marker):]
+	if semi := strings.IndexByte(host, ';'); semi >= 0 {
+		host = host[:semi]
+	}
+	host = strings.TrimSpace(host)
+	if host == "" {
+		return ""
+	}
+	op, opErr := policy.LoadOperatorConfig()
+	if opErr != nil {
+		return ""
+	}
+	ov, ovErr := policy.LoadOverlay(filepath.Join(rec.RepoRoot, "guardrail.toml"))
+	if ovErr != nil {
+		if !errors.Is(ovErr, os.ErrNotExist) {
+			return ""
+		}
+		ov = &policy.Overlay{}
+	}
+	inOpEgress := op.AllowsEgress(rec.RepoRoot, host)
+	inOvEgress := sliceContains(ov.EgressAllowlist, host)
+	if inOpEgress && !inOvEgress {
+		return fmt.Sprintf("%s is authorized in waivers.toml, but %s is missing %q under [slots].egress_allowlist (or run: guardrail egress grant --scope repo --host %s --ssh)", host, filepath.Join(rec.RepoRoot, "guardrail.toml"), host, host)
+	}
+	if !inOpEgress && inOvEgress {
+		return fmt.Sprintf("%s is listed in %s [slots].egress_allowlist, but waivers.toml is missing it (run: guardrail egress grant --scope repo --host %s --ssh, or guardrail operator trust %s)", host, filepath.Join(rec.RepoRoot, "guardrail.toml"), host, shellQuote(rec.RepoRoot))
+	}
+	inOpWeb := op.AllowsWebHost(rec.RepoRoot, host)
+	inOvWeb := sliceContains(ov.WebHosts, host)
+	if inOpWeb && !inOvWeb {
+		return fmt.Sprintf("%s is authorized in waivers.toml, but %s is missing %q under [slots].web_hosts (run: guardrail egress grant --scope repo --host %s)", host, filepath.Join(rec.RepoRoot, "guardrail.toml"), host, host)
+	}
+	if !inOpWeb && inOvWeb {
+		return fmt.Sprintf("%s is listed in %s [slots].web_hosts, but waivers.toml is missing it (run: guardrail egress grant --scope repo --host %s)", host, filepath.Join(rec.RepoRoot, "guardrail.toml"), host)
+	}
+	return ""
+}
+
+func sliceContains(items []string, target string) bool {
+	for _, item := range items {
+		if item == target {
+			return true
+		}
+	}
+	return false
 }
 
 // explainAction stands in for the native action the adapter quoted in the

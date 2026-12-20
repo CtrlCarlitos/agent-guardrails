@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -13,8 +14,11 @@ import (
 )
 
 const egressUsage = `usage:
-  guardrail egress grant --scope repo|global --host a.example.com,b.example.com
-  guardrail egress revoke --scope repo|global --host a.example.com
+  guardrail egress grant --scope repo|global --host a.example.com,b.example.com [--ssh]
+  guardrail egress revoke --scope repo|global --host a.example.com [--ssh]
+
+Without --ssh, grants cover web_hosts (for guardrail fetch only).
+With --ssh (--scope repo only), grants cover egress_allowlist (for ssh, scp, etc.).
 
 From a terminal the change applies immediately. Issued inside a guarded agent
 session, the same command is intercepted: the agent's host asks the operator
@@ -53,17 +57,27 @@ func cmdEgress(args []string, operatorTerminal bool, cwd string, stdout, stderr 
 	fs.SetOutput(stderr)
 	fs.Usage = func() {}
 	var scope, hostList string
+	var ssh bool
 	fs.StringVar(&scope, "scope", "", "repo or global")
 	fs.StringVar(&hostList, "host", "", "comma-separated hosts")
+	fs.BoolVar(&ssh, "ssh", false, "grant/revoke egress_allowlist for non-web tools")
 	if err := fs.Parse(args[1:]); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprint(stdout, egressUsage)
+			return 0
+		}
 		return 2
 	}
 	if fs.NArg() != 0 {
-		fmt.Fprintln(stderr, "guardrail: egress takes only --scope and --host")
+		fmt.Fprintln(stderr, "guardrail: egress takes only --scope, --host, and --ssh")
 		return 2
 	}
 	if scope != "repo" && scope != "global" {
 		fmt.Fprintln(stderr, "guardrail: --scope must be repo or global")
+		return 2
+	}
+	if ssh && scope != "repo" {
+		fmt.Fprintln(stderr, "guardrail: --ssh requires --scope repo")
 		return 2
 	}
 	if hostList == "" {
@@ -82,6 +96,12 @@ func cmdEgress(args []string, operatorTerminal bool, cwd string, stdout, stderr 
 	var apply func(host string, grant bool) error
 	target := "global"
 	repoRoot := cwd
+	slot := "web_hosts"
+	coverage := "guardrail fetch / web_hosts"
+	if ssh {
+		slot = "egress_allowlist"
+		coverage = "egress_allowlist"
+	}
 	if scope == "global" {
 		apply = func(host string, grant bool) error { return applyGlobalWebHost(host, grant) }
 	} else {
@@ -93,7 +113,7 @@ func cmdEgress(args []string, operatorTerminal bool, cwd string, stdout, stderr 
 		root = filepath.Clean(root)
 		target = root
 		repoRoot = root
-		apply = func(host string, grant bool) error { return applyRepoWebHost(root, host, grant) }
+		apply = func(host string, grant bool) error { return applyRepoSlotHost(root, slot, host, grant) }
 	}
 	if hostApproved {
 		if !claimInvocationTicket() {
@@ -102,8 +122,12 @@ func cmdEgress(args []string, operatorTerminal bool, cwd string, stdout, stderr 
 		}
 		// The approved action's handler applies the same all-or-none batch
 		// and writes the operator-action audit record.
+		actionName := "web-host-" + action
+		if ssh {
+			actionName = "egress-host-" + action
+		}
 		request := approval.Request{Plane: "operator", SessionID: "host-ask", RepoRoot: repoRoot, Scope: approval.Scope(scope),
-			Reason: "canonical operator action", Action: "web-host-" + action, Parameters: map[string]string{"scope": scope, "hosts": hostList}}
+			Reason: "canonical operator action", Action: actionName, Parameters: map[string]string{"scope": scope, "hosts": hostList}}
 		if _, err := approval.ApplyLocal(request, transportHostAsk); err != nil {
 			fmt.Fprintf(stderr, "guardrail: egress %s failed: %s\n", action, safetext.SingleLine(err.Error()))
 			return 2
@@ -116,6 +140,6 @@ func cmdEgress(args []string, operatorTerminal bool, cwd string, stdout, stderr 
 	if !grant {
 		verb = "revoked"
 	}
-	fmt.Fprintf(stdout, "egress %s (%s): %s\n", verb, target, strings.Join(hosts, ", "))
+	fmt.Fprintf(stdout, "egress %s (scope=%s, %s, %s): %s\n", verb, scope, coverage, target, strings.Join(hosts, ", "))
 	return 0
 }

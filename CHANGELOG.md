@@ -6,6 +6,16 @@ explicitly in **Breaking** notes.
 
 ## Unreleased
 
+### Policy & CLI
+- **Support `--ssh` (`egress_allowlist`) in `guardrail egress grant`/`revoke`, fix `egress grant --help`, tailor `P6.egress` guidance for non-web tools, and diagnose missing halves in `guardrail explain` (#733).**
+  `guardrail egress grant|revoke --scope repo --host <host> --ssh` now writes
+  `egress_allowlist` to both `<repo>/guardrail.toml` and `waivers.toml`
+  (preserving ADR-0010's two-file handshake); `egress grant --help` prints
+  usage; success lines report `scope=` and whether `guardrail fetch / web_hosts`
+  or `egress_allowlist` was updated; `P6.egress` guidance for `ssh`/`scp`/`nc`
+  points to `--ssh` and notes git over SSH is exempt; and `guardrail explain`
+  reports when only one of `guardrail.toml` or `waivers.toml` lists a host.
+
 ### Testing
 - **The repo's session-scratch ignore list is pinned by a test (#724).**
   `test/gitignore_test.go` runs `git check-ignore` for the repo-root
