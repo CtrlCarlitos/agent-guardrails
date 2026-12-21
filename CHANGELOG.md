@@ -6,6 +6,8 @@ explicitly in **Breaking** notes.
 
 ## Unreleased
 
+## v0.23.54-dev (2026-12-20)
+
 ### Policy
 - **Support explicit `*.localhost` wildcard grants in `ValidateWebHost`, `guardrail egress grant`, and `guardrail fetch` (#731).**
   `policy.ValidateWebHost` now accepts `*.localhost` (RFC 6761 loopback,
