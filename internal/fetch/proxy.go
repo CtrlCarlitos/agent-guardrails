@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/CtrlCarlitos/agent-guardrails/internal/policy"
+	"github.com/bmatcuk/doublestar/v4"
 )
 
 const maxBody = 1 << 20
@@ -111,6 +112,9 @@ func allowedHost(host string, pol *policy.Policy) bool {
 	if pol != nil {
 		for _, allowed := range pol.Slots.WebHosts {
 			if host == allowed {
+				return true
+			}
+			if ok, _ := doublestar.Match(allowed, host); ok {
 				return true
 			}
 		}

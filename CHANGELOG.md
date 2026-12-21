@@ -6,6 +6,13 @@ explicitly in **Breaking** notes.
 
 ## Unreleased
 
+### Policy
+- **Support explicit `*.localhost` wildcard grants in `ValidateWebHost`, `guardrail egress grant`, and `guardrail fetch` (#731).**
+  `policy.ValidateWebHost` now accepts `*.localhost` (RFC 6761 loopback,
+  still rejecting `*`, `**`, and external domain wildcards like `*.example.com`),
+  `operator_action` accepts `*.localhost` in `guardrail egress grant`, and
+  `internal/fetch` matches `WebHosts` patterns via `doublestar.Match`.
+
 ### Policy & CLI
 - **Support `--ssh` (`egress_allowlist`) in `guardrail egress grant`/`revoke`, fix `egress grant --help`, tailor `P6.egress` guidance for non-web tools, and diagnose missing halves in `guardrail explain` (#733).**
   `guardrail egress grant|revoke --scope repo --host <host> --ssh` now writes

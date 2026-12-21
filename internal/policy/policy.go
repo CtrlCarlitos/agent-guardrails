@@ -132,8 +132,12 @@ func (c RecipeConfig) clone() RecipeConfig {
 	return cloned
 }
 
-// ValidateWebHost accepts only canonical, exact hostname allowance values.
+// ValidateWebHost accepts canonical lowercase hostnames and `*.localhost`
+// (RFC 6761 loopback wildcard, #731).
 func ValidateWebHost(host string) error {
+	if host == "*.localhost" {
+		return nil
+	}
 	if host == "" || host != strings.ToLower(host) || len(host) > 253 || strings.HasSuffix(host, ".") {
 		return fmt.Errorf("web host %q must be a canonical lowercase hostname", host)
 	}

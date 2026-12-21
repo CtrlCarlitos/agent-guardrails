@@ -28,3 +28,16 @@ func TestVerdictIsZero(t *testing.T) {
 		t.Error("Verdict with a decision is not zero")
 	}
 }
+
+func TestValidateWebHostWildcard(t *testing.T) {
+	for _, valid := range []string{"*.localhost", "app.localhost"} {
+		if err := ValidateWebHost(valid); err != nil {
+			t.Errorf("ValidateWebHost(%q) = %v, want nil", valid, err)
+		}
+	}
+	for _, invalid := range []string{"*", "**", "*.*", "*.com", "*.example.com", "a.*.localhost", "*app.localhost", "*.LOCALHOST"} {
+		if err := ValidateWebHost(invalid); err == nil {
+			t.Errorf("ValidateWebHost(%q) = nil, want error", invalid)
+		}
+	}
+}
