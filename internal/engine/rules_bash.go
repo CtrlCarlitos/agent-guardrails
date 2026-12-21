@@ -275,7 +275,7 @@ func checkSelfControlInvocation(s Simple, command string) *policy.Verdict {
 			}
 		}
 	}
-	if subcommand != "" && (readOnlyStatusQuery(s.Argv) || harmlessApprovalsQuery(s.Argv) || harmlessDeliveryInvocation(s.Argv)) {
+	if subcommand != "" && (readOnlyStatusQuery(s.Argv) || harmlessApprovalsQuery(s.Argv) || harmlessDeliveryInvocation(s.Argv) || harmlessHelpInvocation(s)) {
 		// The exact status query changes nothing; only the mutating forms
 		// are operator actions. Any extra word keeps the deny — status is
 		// not a prefix.
@@ -330,6 +330,25 @@ func checkSelfControlInvocation(s Simple, command string) *policy.Verdict {
 // to be guardrail when this is consulted.
 func readOnlyStatusQuery(argv []string) bool {
 	return len(argv) == 3 && (strings.EqualFold(argv[1], "night") || strings.EqualFold(argv[1], "plane") || strings.EqualFold(argv[1], "web-research")) && strings.EqualFold(argv[2], "status")
+}
+
+// harmlessHelpInvocation matches `<guardrail> <subcommand...> (--help|-h)` when
+// no flags or `--` precede the help flag, so read-only help cannot piggyback
+// on a mutating invocation (#732).
+func harmlessHelpInvocation(s Simple) bool {
+	if s.Unresolved || len(s.Argv) < 3 {
+		return false
+	}
+	last := s.Argv[len(s.Argv)-1]
+	if last != "--help" && last != "-h" {
+		return false
+	}
+	for _, arg := range s.Argv[1 : len(s.Argv)-1] {
+		if strings.HasPrefix(arg, "-") {
+			return false
+		}
+	}
+	return true
 }
 
 func mentionsExecutable(value, executable string) bool {
@@ -919,21 +938,42 @@ func cwdIndependentBuiltin(s Simple) bool {
 // directory is not an unresolved value, and telling an agent it is sends it
 // looking for a variable that is not there (#355).
 func unresolvedReason(s Simple) string {
+	fragSuffix := ""
+	if frag := simpleFragment(s); frag != "" {
+		fragSuffix = " (in `" + frag + "`)"
+	}
 	if s.cwdUnknown && !s.gitEnvironmentUnknown && !s.anyWordUnresolved() && !redirectsUnresolved(s) {
-		return "the working directory is uncertain here: an earlier `cd` may fail (for example into a directory this same command creates), and a following `;` runs either way, so this command's relative paths cannot be resolved. Join the steps with `&&` so a failed `cd` stops the chain, use `git -C <dir>` or absolute paths instead of `cd`, or split the work into separate tool calls"
+		return "the working directory is uncertain here" + fragSuffix + ": an earlier `cd` may fail (for example into a directory this same command creates), and a following `;` runs either way, so this command's relative paths cannot be resolved. Join the steps with `&&` so a failed `cd` stops the chain, use `git -C <dir>` or absolute paths instead of `cd`, or split the work into separate tool calls"
 	}
 	if s.gitEnvironmentUnknown && !s.anyWordUnresolved() && !redirectsUnresolved(s) {
-		return "the Git repository environment could not be established after a nested shell or opaque expansion. A literal Git command outside that wrapper can be evaluated against the session repository"
+		return "the Git repository environment could not be established after a nested shell or opaque expansion" + fragSuffix + ". A literal Git command outside that wrapper can be evaluated against the session repository"
 	}
 	reason := "command contains an unresolved value in a policy-bearing position"
 	if word := firstUnresolvedWord(s); word != "" {
 		// #491: name the value and how to write the command so it resolves.
 		// Without it an agent cannot tell what to change and keeps asking.
-		reason += ": `" + capReasonWord(word) + "`. Guardrail cannot see what it expands to, so the operator is asked. " +
+		reason += ": `" + capReasonWord(word) + "`" + fragSuffix + ". Guardrail cannot see what it expands to, so the operator is asked. " +
 			"To run without asking, write it out: a literal absolute path instead of a variable, and no `$(...)` result " +
 			"as a path, redirect target or command name. If the value truly cannot be known in advance, asking is right"
 	}
 	return reason
+}
+
+func simpleFragment(s Simple) string {
+	var raw string
+	if s.origin != nil {
+		var b strings.Builder
+		if err := syntax.NewPrinter().Print(&b, s.origin); err == nil {
+			raw = strings.TrimSpace(b.String())
+		}
+	}
+	if raw == "" && len(s.Argv) > 0 {
+		raw = strings.Join(s.Argv, " ")
+	}
+	if raw == "" {
+		return ""
+	}
+	return capReasonWord(raw)
 }
 
 // firstUnresolvedWord is the value an unresolved ask is about, as written:
@@ -995,7 +1035,7 @@ func checkDestinationWrites(s Simple, tc ToolCall, pol *policy.Policy) *policy.V
 	cwd := simpleCwd(s, tc)
 	command := head(s.Argv)
 	switch command {
-	case "mv", "cp", "ln", "tee", "install", "unlink":
+	case "mv", "cp", "ln", "tee", "install", "unlink", "sed":
 	case "rsync":
 		deletes, err := rsyncDeletionMode(s.Argv)
 		if err != nil {
@@ -1376,6 +1416,9 @@ func checkRmRf(s Simple, tc ToolCall, pol *policy.Policy) *policy.Verdict {
 		if authorized, _ := authorizedPath(candidate, tc.RepoRoot, pol.Slots.SafeRoots, strictWriteRoots(tc, candidate), false); !authorized {
 			return &policy.Verdict{Decision: policy.Deny, RuleID: "P1.rm-rf",
 				Reason: "recursive/forced rm of a path outside the repo and configured safe roots: " + raw}
+		}
+		if !s.Unresolved && !s.findCallback && containsGitWorktree(candidate, tc.RepoRoot) {
+			return ask("P2.git-worktree-remove", "recursive/forced rm targets a git repository or worktree: "+raw)
 		}
 	}
 	return nil
@@ -1921,6 +1964,9 @@ func checkFindActions(parsed findActionParseResult, s Simple, tc ToolCall, pol *
 		}
 		if authorized, _ := authorizedPath(candidate, "", nil, systemTempRoots(), false); !authorized {
 			return ask("P1.find-delete", "find deletion starts outside configured safe roots: "+root)
+		}
+		if !s.Unresolved && !s.findCallback && containsGitWorktree(candidate, tc.RepoRoot) {
+			return ask("P2.git-worktree-remove", "find deletion targets a git repository or worktree: "+root)
 		}
 	}
 	if parsed.uncertaintyReason != "" {

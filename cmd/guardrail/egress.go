@@ -16,10 +16,14 @@ import (
 func init() {
 	approval.RegisterAction("web-host-grant", executeWebHostApproval)
 	approval.RegisterAction("web-host-revoke", executeWebHostApproval)
+	approval.RegisterAction("egress-host-grant", executeWebHostApproval)
+	approval.RegisterAction("egress-host-revoke", executeWebHostApproval)
 }
 
 func executeWebHostApproval(r approval.Request) error {
-	if (r.Action != "web-host-grant" && r.Action != "web-host-revoke") || !filepath.IsAbs(r.RepoRoot) || (r.Scope != approval.RepoScope && r.Scope != approval.GlobalScope) {
+	isEgress := r.Action == "egress-host-grant" || r.Action == "egress-host-revoke"
+	isWeb := r.Action == "web-host-grant" || r.Action == "web-host-revoke"
+	if (!isWeb && !isEgress) || !filepath.IsAbs(r.RepoRoot) || (r.Scope != approval.RepoScope && r.Scope != approval.GlobalScope) || (isEgress && r.Scope != approval.RepoScope) {
 		return fmt.Errorf("invalid approved web-host action")
 	}
 	var hosts []string
@@ -39,7 +43,7 @@ func executeWebHostApproval(r approval.Request) error {
 	if alreadyCompleted {
 		return nil
 	}
-	grant := r.Action == "web-host-grant"
+	grant := r.Action == "web-host-grant" || r.Action == "egress-host-grant"
 	repo := filepath.Clean(r.RepoRoot)
 	var apply func(host string, grant bool) error
 	if r.Scope == approval.GlobalScope {
@@ -48,7 +52,11 @@ func executeWebHostApproval(r approval.Request) error {
 		if err := os.MkdirAll(repo, 0o755); err != nil {
 			return err
 		}
-		apply = func(host string, grant bool) error { return applyRepoWebHost(repo, host, grant) }
+		slot := "web_hosts"
+		if isEgress {
+			slot = "egress_allowlist"
+		}
+		apply = func(host string, grant bool) error { return applyRepoSlotHost(repo, slot, host, grant) }
 	}
 	if err := applyWebHostBatch(hosts, grant, apply); err != nil {
 		return err
@@ -129,6 +137,10 @@ func writeOverlayWebHost(path, host string, grant bool) error {
 }
 
 func overlayWebHostContent(path, host string, grant bool) ([]byte, os.FileMode, []byte, bool, error) {
+	return overlaySlotContent(path, "web_hosts", host, grant)
+}
+
+func overlaySlotContent(path, slot, host string, grant bool) ([]byte, os.FileMode, []byte, bool, error) {
 	raw := map[string]any{}
 	mode := os.FileMode(0o644)
 	var previous []byte
@@ -153,14 +165,14 @@ func overlayWebHostContent(path, host string, grant bool) ([]byte, os.FileMode, 
 		raw["slots"] = slots
 	}
 	hosts := []string{}
-	if existing, ok := slots["web_hosts"].([]any); ok {
+	if existing, ok := slots[slot].([]any); ok {
 		for _, entry := range existing {
 			if value, ok := entry.(string); ok {
 				hosts = append(hosts, value)
 			}
 		}
 	}
-	slots["web_hosts"] = updateHost(hosts, host, grant)
+	slots[slot] = updateHost(hosts, host, grant)
 	var out bytes.Buffer
 	if err := toml.NewEncoder(&out).Encode(raw); err != nil {
 		return nil, 0, nil, false, err

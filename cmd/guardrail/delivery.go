@@ -84,6 +84,7 @@ func cmdDelivery(args []string, terminal bool, input io.Reader, stdout, stderr i
 			return 0
 		}
 		fmt.Fprintf(stdout, "delivery enabled for %s: %s base=%s method=%s; until revoked\n", root, p.GitHub, p.Base, p.Method)
+		probeDeliveryStatus(ctx, p, stderr)
 		return 0
 	case "enable", "revoke":
 		return cmdDeliveryAuthorize(args, root, input, stdout, stderr)
@@ -120,7 +121,7 @@ func cmdDelivery(args []string, terminal bool, input io.Reader, stdout, stderr i
 				_, err = delivery.Inspect(ctx, deliveryAPI, p, *n, *head)
 			}
 			if err != nil {
-				fmt.Fprintln(stderr, err)
+				printDeliveryError(stderr, p.Base, err)
 				return 1
 			}
 			fmt.Fprintf(stdout, "PR #%d at %s is green and mergeable\n", *n, *head)
@@ -137,7 +138,7 @@ func cmdDelivery(args []string, terminal bool, input io.Reader, stdout, stderr i
 			pr, err = delivery.Merge(ctx, deliveryAPI, p, *n, *head, before)
 		}
 		if err != nil {
-			fmt.Fprintln(stderr, err)
+			printDeliveryError(stderr, p.Base, err)
 			return 1
 		}
 		if !pr.Merged || pr.Head.SHA != *head {
@@ -163,6 +164,42 @@ func cmdDelivery(args []string, terminal bool, input io.Reader, stdout, stderr i
 		fmt.Fprintf(stderr, "guardrail: unknown delivery operation %q\n", args[0])
 		deliveryUsage(stderr)
 		return 2
+	}
+}
+
+func rulesetsUnavailableMessage(base string, err error) string {
+	return fmt.Sprintf("cannot read branch rulesets for %s: %v\ndelivery proves required checks through branch rulesets; make the repository public, upgrade the plan, or add branch rulesets, then re-run enable", base, err)
+}
+
+func printDeliveryError(stderr io.Writer, base string, err error) {
+	if isPlanGatedRulesetsError(err) {
+		fmt.Fprintln(stderr, rulesetsUnavailableMessage(base, err))
+		return
+	}
+	fmt.Fprintln(stderr, err)
+}
+
+func isPlanGatedRulesetsError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "rules/branches/") && strings.Contains(msg, "403")
+}
+
+func probeDeliveryStatus(ctx context.Context, p policy.DeliveryPolicy, stderr io.Writer) {
+	probeCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	var repo delivery.Repository
+	if err := deliveryAPI(probeCtx, "repos/"+p.GitHub, nil, &repo); err != nil {
+		fmt.Fprintf(stderr, "warning: could not verify repository settings (%v)\n", err)
+		return
+	}
+	if err := delivery.CheckMergeMethod(repo, p.Method); err != nil {
+		fmt.Fprintf(stderr, "warning: %v\n", err)
+	}
+	if err := delivery.RulesAvailable(probeCtx, deliveryAPI, p); err != nil {
+		fmt.Fprintf(stderr, "warning: %s\n", rulesetsUnavailableMessage(p.Base, err))
 	}
 }
 
@@ -227,7 +264,7 @@ func cmdDeliveryAuthorize(args []string, root string, input io.Reader, stdout, s
 			return 1
 		}
 		if err := delivery.RulesAvailable(context.Background(), deliveryAPI, *chosen); err != nil {
-			fmt.Fprintf(stderr, "guardrail: cannot read branch rulesets for %s: %v\ndelivery proves required checks through branch rulesets; make the repository public, upgrade the plan, or add branch rulesets, then re-run enable\n", chosen.Base, err)
+			fmt.Fprintf(stderr, "guardrail: %s\n", rulesetsUnavailableMessage(chosen.Base, err))
 			return 1
 		}
 	} else if len(args) != 1 {

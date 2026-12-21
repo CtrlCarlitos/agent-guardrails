@@ -163,6 +163,12 @@ func WebHostGrantCommand(hosts ...string) string {
 	return "guardrail egress grant --scope repo --host " + strings.Join(hosts, ",")
 }
 
+// EgressHostGrantCommand is the repository-scoped egress_allowlist grant for
+// non-web tools such as ssh and scp (#733).
+func EgressHostGrantCommand(hosts ...string) string {
+	return "guardrail egress grant --scope repo --host " + strings.Join(hosts, ",") + " --ssh"
+}
+
 // Policy is a fully merged, ready-to-evaluate policy.
 type Policy struct {
 	WebResearchOff     bool // populated only from machine-scoped Operator config

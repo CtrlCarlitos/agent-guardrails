@@ -106,6 +106,37 @@ func EnabledMethods(repo Repository) []string {
 	return methods
 }
 
+// CheckMergeMethod verifies that repo enables exactly the authorized merge method.
+func CheckMergeMethod(repo Repository, authorized string) error {
+	methods := EnabledMethods(repo)
+	if len(methods) == 1 && methods[0] == authorized {
+		return nil
+	}
+	remedy := fmt.Sprintf("restrict the repository to %q only", authorized)
+	if len(methods) == 1 {
+		remedy = fmt.Sprintf("re-authorize delivery with --method %s", methods[0])
+	}
+	return fmt.Errorf("repository merge method mismatch: the repository allows [%s]; delivery authorizes exactly %q; %s; nothing was changed, the PR is untouched", strings.Join(methods, ", "), authorized, remedy)
+}
+
+func prIneligibleReason(pr PullRequest) string {
+	switch {
+	case pr.Merged:
+		return "already merged"
+	case pr.State != "open":
+		return fmt.Sprintf("state=%s", pr.State)
+	case pr.Draft:
+		return "draft"
+	case pr.Mergeable != nil && !*pr.Mergeable:
+		if pr.MergeableState != "" {
+			return fmt.Sprintf("mergeable=false (mergeable_state=%s)", pr.MergeableState)
+		}
+		return "mergeable=false"
+	default:
+		return ""
+	}
+}
+
 // RulesAvailable reports whether the base branch's rulesets can be read.
 // Delivery proves required checks through them; when the endpoint is
 // plan-gated (#616) enable must refuse with the surfaced reason instead of
@@ -128,16 +159,11 @@ func Inspect(ctx context.Context, api API, p policy.DeliveryPolicy, n int, expec
 	if !ValidOID(expected) || pr.Head.SHA != expected {
 		return proof, fmt.Errorf("PR head changed")
 	}
-	if pr.Merged || pr.State != "open" || pr.Draft || pr.Mergeable != nil && !*pr.Mergeable {
-		return proof, fmt.Errorf("PR is not green and mergeable")
+	if reason := prIneligibleReason(pr); reason != "" {
+		return proof, fmt.Errorf("PR is not green and mergeable: %s", reason)
 	}
-	methods := EnabledMethods(repo)
-	if len(methods) != 1 || methods[0] != p.Method {
-		remedy := fmt.Sprintf("restrict the repository to %q only", p.Method)
-		if len(methods) == 1 {
-			remedy = fmt.Sprintf("re-authorize delivery with --method %s", methods[0])
-		}
-		return proof, fmt.Errorf("repository merge method mismatch: the repository allows [%s]; delivery authorizes exactly %q; %s; nothing was changed, the PR is untouched", strings.Join(methods, ", "), p.Method, remedy)
+	if err := CheckMergeMethod(repo, p.Method); err != nil {
+		return proof, err
 	}
 	checks, err := requiredChecks(ctx, api, p)
 	if err != nil {
@@ -153,7 +179,11 @@ func Inspect(ctx context.Context, api API, p policy.DeliveryPolicy, n int, expec
 		return proof, pendingDeliveryCheck("GitHub is computing mergeability")
 	}
 	if pr.Mergeable == nil || pr.MergeableState != "clean" {
-		return proof, fmt.Errorf("PR is not green and mergeable")
+		state := pr.MergeableState
+		if state == "" {
+			state = "unknown"
+		}
+		return proof, fmt.Errorf("PR is not green and mergeable: mergeable_state=%s", state)
 	}
 	_, current, err := ReadPR(ctx, api, p, n)
 	if err != nil {

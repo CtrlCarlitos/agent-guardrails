@@ -50,6 +50,8 @@ func TestInspectMergeRequiresLiveBoundChecks(t *testing.T) {
 		{"rename missing source", "repos/o/r/pulls/7/files?per_page=100&page=1", `[{"filename":"app.go","status":"renamed"}]`, "file list"},
 		{"truncated files", "repos/o/r/pulls/7/files?per_page=100&page=1", `[]`, "file list"},
 		{"skipped check", "repos/o/r/commits/" + fixtureHead + "/check-runs?per_page=100&page=1", `{"total_count":1,"check_runs":[{"name":"tests","status":"completed","conclusion":"skipped","app":{"id":15368}}]}`, "green"},
+		{"blocked", "repos/o/r/pulls/7", `{"number":7,"state":"open","draft":false,"merged":false,"mergeable":true,"mergeable_state":"blocked","changed_files":1,"head":{"sha":"` + fixtureHead + `","ref":"topic","repo":{"id":1}},"base":{"ref":"main","sha":"` + fixtureBase + `","repo":{"id":1}}}`, "mergeable_state=blocked"},
+		{"draft", "repos/o/r/pulls/7", `{"number":7,"state":"open","draft":true,"merged":false,"mergeable":true,"mergeable_state":"clean","changed_files":1,"head":{"sha":"` + fixtureHead + `","ref":"topic","repo":{"id":1}},"base":{"ref":"main","sha":"` + fixtureBase + `","repo":{"id":1}}}`, "draft"},
 		{"offline", "repos/o/r/rules/branches/main", `!offline`, "API"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

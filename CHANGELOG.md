@@ -13,6 +13,35 @@ explicitly in **Breaking** notes.
   `operator_action` accepts `*.localhost` in `guardrail egress grant`, and
   `internal/fetch` matches `WebHosts` patterns via `doublestar.Match`.
 
+### Policy & CLI
+- **Support `--ssh` (`egress_allowlist`) in `guardrail egress grant`/`revoke`, fix `egress grant --help`, tailor `P6.egress` guidance for non-web tools, and diagnose missing halves in `guardrail explain` (#733).**
+  `guardrail egress grant|revoke --scope repo --host <host> --ssh` now writes
+  `egress_allowlist` to both `<repo>/guardrail.toml` and `waivers.toml`
+  (preserving ADR-0010's two-file handshake); `egress grant --help` prints
+  usage; success lines report `scope=` and whether `guardrail fetch / web_hosts`
+  or `egress_allowlist` was updated; `P6.egress` guidance for `ssh`/`scp`/`nc`
+  points to `--ssh` and notes git over SSH is exempt; and `guardrail explain`
+  reports when only one of `guardrail.toml` or `waivers.toml` lists a host.
+
+### Policy
+- **Allow read-only `--help`/`-h` on guarded `guardrail` subcommands, gate out-of-repo `sed -i`, and name the offending fragment in `P3.unresolved` (#732).**
+  `P5.self-config` no longer denies `guardrail <subcommand...> --help|-h` when
+  no flags precede the help flag; `sed -i` out-of-repo writes now ask under
+  `P1.out-of-repo-write` consistently with redirects; and `P3.unresolved`
+  reasons include the offending statement fragment in compound commands.
+- **Gate recursive deletes (`rm -rf`, `find -delete`, `Remove-Item -Recurse`) targeting a git repository or linked worktree under temp roots (#729).**
+  Deleting a directory that has a `.git` entry or directly contains one now
+  asks under `P2.git-worktree-remove` instead of passing through the temp-root
+  exemption, matching `git worktree remove`.
+
+### Delivery
+- **Surface `delivery status` contract warnings, `mergeable_state` / `draft` reasons, and plan-gated ruleset remedies (#730).**
+  `guardrail delivery status` now probes the repository's live merge methods
+  and branch rulesets (warning without failing when offline or misconfigured),
+  `delivery.Inspect` names why a PR is not green and mergeable
+  (`draft`, `state=...`, `mergeable_state=...`), and `delivery check`/`finish`
+  reuse `enable`'s remedy when GitHub returns HTTP 403 on `rules/branches/`.
+
 ### Testing
 - **The repo's session-scratch ignore list is pinned by a test (#724).**
   `test/gitignore_test.go` runs `git check-ignore` for the repo-root

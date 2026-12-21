@@ -2,6 +2,7 @@ package adapter
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/CtrlCarlitos/agent-guardrails/internal/engine"
 	"github.com/CtrlCarlitos/agent-guardrails/internal/policy"
@@ -147,6 +148,9 @@ func denyNextStep(v policy.Verdict) string {
 	// `guardrail fetch`, not curl), and a native fetch fell through to "complete
 	// the work by other means". Keep them inside the 512-rune model bound.
 	case "P6.egress":
+		if strings.Contains(v.Reason, " --ssh") || (strings.Contains(v.Reason, "non-allowlisted host:") && !strings.Contains(v.Reason, "guardrail egress grant")) {
+			return "Non-web egress (ssh/scp/nc): `guardrail fetch` is for web pages only; an unapproved host takes `guardrail egress grant --scope repo --host <host> --ssh` (passkey; auto host: the operator runs it). Git over SSH to this host is exempt."
+		}
 		// The exact grant for a web host is in the reason (engine
 		// checkEgress), which is why this text can stay short enough to
 		// keep the rule ID. #616: the grant's addressee depends on the
