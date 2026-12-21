@@ -124,3 +124,58 @@ func TestEgressHelpAndDispatch(t *testing.T) {
 		t.Fatal("top-level usage does not list egress")
 	}
 }
+
+func TestEgressGrantHelpPrintsUsageAndStatesScope(t *testing.T) {
+	setOperatorEnv(t)
+	repo := gitRepo(t)
+	var out, errb bytes.Buffer
+	if code := cmdEgress([]string{"grant", "--help"}, true, repo, &out, &errb); code != 0 || !strings.Contains(out.String(), "usage:") {
+		t.Fatalf("grant --help: code=%d out=%q err=%q", code, out.String(), errb.String())
+	}
+
+	out.Reset()
+	errb.Reset()
+	if code := cmdEgress([]string{"grant", "--scope", "repo", "--host", "web.example.test"}, true, repo, &out, &errb); code != 0 {
+		t.Fatalf("grant: code=%d err=%q", code, errb.String())
+	}
+	if !strings.Contains(out.String(), "scope=repo") || !strings.Contains(out.String(), "guardrail fetch") {
+		t.Fatalf("grant stdout %q does not state scope and guardrail fetch coverage", out.String())
+	}
+}
+
+func TestEgressGrantSSHWritesAndRevokesEgressAllowlist(t *testing.T) {
+	setOperatorEnv(t)
+	repo := gitRepo(t)
+	var out, errb bytes.Buffer
+	if code := cmdEgress([]string{"grant", "--scope", "repo", "--host", "bastion.example.test", "--ssh"}, true, repo, &out, &errb); code != 0 {
+		t.Fatalf("grant --ssh: code=%d err=%q", code, errb.String())
+	}
+	if !strings.Contains(out.String(), "egress_allowlist") || !strings.Contains(out.String(), "scope=repo") {
+		t.Fatalf("grant --ssh stdout = %q", out.String())
+	}
+	root, _ := policy.FindRepoRoot(repo)
+	op, err := policy.LoadOperatorConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !op.AllowsEgress(root, "bastion.example.test") {
+		t.Fatal("waivers.toml missing egress_allowlist entry")
+	}
+	ov, err := policy.LoadOverlay(filepath.Join(root, "guardrail.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(ov.EgressAllowlist, ",") != "bastion.example.test" {
+		t.Fatalf("overlay egress_allowlist = %v", ov.EgressAllowlist)
+	}
+
+	out.Reset()
+	if code := cmdEgress([]string{"revoke", "--scope", "repo", "--host", "bastion.example.test", "--ssh"}, true, repo, &out, &errb); code != 0 {
+		t.Fatalf("revoke --ssh: code=%d err=%q", code, errb.String())
+	}
+	op, _ = policy.LoadOperatorConfig()
+	ov, _ = policy.LoadOverlay(filepath.Join(root, "guardrail.toml"))
+	if op.AllowsEgress(root, "bastion.example.test") || len(ov.EgressAllowlist) != 0 {
+		t.Fatalf("revoke --ssh did not remove entry: op=%v ov=%v", op.AllowsEgress(root, "bastion.example.test"), ov.EgressAllowlist)
+	}
+}

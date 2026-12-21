@@ -23,7 +23,7 @@ type Action struct {
 // mode they stay P5.self-config.
 func (a Action) Brokered() bool {
 	switch a.Name {
-	case "night-on", "night-off", "web-host-grant", "web-host-revoke":
+	case "night-on", "night-off", "web-host-grant", "web-host-revoke", "egress-host-grant", "egress-host-revoke":
 		return true
 	}
 	return false
@@ -67,6 +67,10 @@ func (a Action) Summary() string {
 		return "let guardrail fetch reach " + p["hosts"] + " (" + p["scope"] + " scope)"
 	case "web-host-revoke":
 		return "withdraw guardrail fetch access to " + p["hosts"] + " (" + p["scope"] + " scope)"
+	case "egress-host-grant":
+		return "allow non-web egress (egress_allowlist) to " + p["hosts"] + " (" + p["scope"] + " scope)"
+	case "egress-host-revoke":
+		return "withdraw non-web egress (egress_allowlist) to " + p["hosts"] + " (" + p["scope"] + " scope)"
 	}
 	return a.Name
 }
@@ -174,54 +178,61 @@ var webHostBatch = regexp.MustCompile(`\A` + hostList + `(?:,` + hostList + `)*\
 // of a canonical action. Each flag must appear exactly once with a non-empty
 // value, and any other flag, operand or extra space is rejected. The broker path
 // files an approval request, so what counts as canonical must not widen.
-func parseWebHostCommand(command string) (verb, scope, hosts string, ok bool) {
+func parseWebHostCommand(command string) (verb, scope, hosts string, ssh, ok bool) {
 	const prefix = "guardrail egress "
 	if !strings.HasPrefix(command, prefix) {
-		return "", "", "", false
+		return "", "", "", false, false
 	}
 	for i := 0; i < len(command); i++ {
 		c := command[i]
 		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '.' || c == ',' || c == '=' || c == '-' || c == ' ') {
-			return "", "", "", false
+			return "", "", "", false, false
 		}
 	}
 	tokens := strings.Split(command[len(prefix):], " ")
 	if len(tokens) < 3 || (tokens[0] != "grant" && tokens[0] != "revoke") {
-		return "", "", "", false
+		return "", "", "", false, false
 	}
 	verb = tokens[0]
 	values := map[string]string{}
 	for i := 1; i < len(tokens); i++ {
 		token := tokens[i]
 		if token == "" || !strings.HasPrefix(token, "--") {
-			return "", "", "", false
+			return "", "", "", false, false
+		}
+		if token == "--ssh" {
+			if ssh {
+				return "", "", "", false, false
+			}
+			ssh = true
+			continue
 		}
 		name, value, hasValue := strings.Cut(token[2:], "=")
 		if !hasValue {
 			i++
 			if i >= len(tokens) || strings.HasPrefix(tokens[i], "-") {
-				return "", "", "", false
+				return "", "", "", false, false
 			}
 			value = tokens[i]
 		}
 		if (name != "scope" && name != "host") || value == "" || strings.Contains(value, "=") {
-			return "", "", "", false
+			return "", "", "", false, false
 		}
 		if _, dup := values[name]; dup {
-			return "", "", "", false
+			return "", "", "", false, false
 		}
 		values[name] = value
 	}
 	scope, hosts = values["scope"], values["host"]
-	if len(values) != 2 || (scope != "repo" && scope != "global") || !webHostBatch.MatchString(hosts) {
-		return "", "", "", false
+	if len(values) != 2 || (scope != "repo" && scope != "global") || (ssh && scope != "repo") || !webHostBatch.MatchString(hosts) {
+		return "", "", "", false, false
 	}
 	for _, host := range strings.Split(hosts, ",") {
 		if policy.ValidateWebHost(host) != nil {
-			return "", "", "", false
+			return "", "", "", false, false
 		}
 	}
-	return verb, scope, hosts, true
+	return verb, scope, hosts, ssh, true
 }
 
 // canonicalGuardrailCommand normalizes the command's head to the literal
@@ -293,8 +304,12 @@ func OperatorAction(tc ToolCall) (Action, bool) {
 		}
 		return Action{Name: "night-on", Parameters: map[string]string{"until": matches[1]}, Command: command}, true
 	}
-	if verb, scope, hosts, ok := parseWebHostCommand(command); ok {
-		return Action{Name: "web-host-" + verb, Parameters: map[string]string{"scope": scope, "hosts": hosts}, Command: command}, true
+	if verb, scope, hosts, ssh, ok := parseWebHostCommand(command); ok {
+		name := "web-host-" + verb
+		if ssh {
+			name = "egress-host-" + verb
+		}
+		return Action{Name: name, Parameters: map[string]string{"scope": scope, "hosts": hosts}, Command: command}, true
 	}
 	return parseLifecycleCommand(command)
 }
@@ -305,13 +320,17 @@ func OperatorAction(tc ToolCall) (Action, bool) {
 // the command after approval must be told the grant holds rather than have
 // a duplicate request filed. Other actions are never short-circuited.
 func OperatorActionSatisfied(a Action, pol *policy.Policy, op *policy.OperatorConfig) (string, bool) {
-	if a.Name != "web-host-grant" || pol == nil {
+	if (a.Name != "web-host-grant" && a.Name != "egress-host-grant") || pol == nil {
 		return "", false
 	}
 	var allowed []string
 	switch a.Parameters["scope"] {
 	case "repo":
-		allowed = pol.Slots.WebHosts
+		if a.Name == "egress-host-grant" {
+			allowed = pol.Slots.EgressAllowlist
+		} else {
+			allowed = pol.Slots.WebHosts
+		}
 	case "global":
 		if op == nil {
 			return "", false

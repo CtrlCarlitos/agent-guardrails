@@ -183,6 +183,8 @@ func checkEgress(s Simple, pol *policy.Policy) *policy.Verdict {
 		// authorizes `guardrail fetch`, which cannot stand in for them.
 		if fetchTools[command] && policy.ValidateWebHost(host) == nil {
 			reason += "; grant: " + policy.WebHostGrantCommand(host)
+		} else if !fetchTools[command] && policy.ValidateWebHost(host) == nil {
+			reason += "; grant: " + policy.EgressHostGrantCommand(host)
 		}
 		return &policy.Verdict{Decision: policy.Deny, RuleID: "P6.egress", Reason: reason}
 	}

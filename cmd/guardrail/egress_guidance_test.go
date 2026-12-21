@@ -51,3 +51,19 @@ func TestFetchUnapprovedHostPrintsTheExactGrant(t *testing.T) {
 		t.Fatalf("stderr %q does not name %q", errb.String(), want)
 	}
 }
+
+func TestSSHDenyGuidanceNamesSSHGrantInsteadOfFetch(t *testing.T) {
+	testenv.SetState(t, t.TempDir())
+	testenv.SetConfig(t, t.TempDir())
+	t.Setenv("GUARDRAIL_CONFIG", "")
+	payload := `{"session_id":"s1","cwd":"/tmp","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"ssh user@bastion.example.test ls"}}`
+	var out, errb bytes.Buffer
+	code := run([]string{"hook", "claude"}, strings.NewReader(payload), &out, &errb)
+	if code != 2 {
+		t.Fatalf("exit=%d out=%q stderr=%q", code, out.String(), errb.String())
+	}
+	got := errb.String()
+	if !strings.Contains(got, "--ssh") || !strings.Contains(got, "Git over SSH") {
+		t.Fatalf("ssh deny guidance %q should name --ssh grant and git-over-SSH exemption", got)
+	}
+}

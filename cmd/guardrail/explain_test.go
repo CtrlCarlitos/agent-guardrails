@@ -1,13 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/CtrlCarlitos/agent-guardrails/internal/audit"
+	"github.com/CtrlCarlitos/agent-guardrails/internal/policy"
 	"github.com/CtrlCarlitos/agent-guardrails/internal/testenv"
 )
 
@@ -310,4 +313,32 @@ func lastAuditRecord(t *testing.T) audit.Record {
 		t.Fatal(err)
 	}
 	return rec
+}
+
+func TestExplainEgressReportsMissingHalf(t *testing.T) {
+	testenv.Sandbox(t)
+	repo := gitRepo(t)
+	root, _ := policy.FindRepoRoot(repo)
+	t.Chdir(root)
+	if err := os.MkdirAll(filepath.Dir(policy.OperatorConfigPath()), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(policy.OperatorConfigPath(), []byte("["+fmt.Sprintf("%q", filepath.Clean(root))+"]\negress_allowlist = [\"bastion.example.test\"]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := audit.Write(audit.Record{
+		TS: "2026-12-20T00:00:00Z", Plane: "claude", Tool: "Bash",
+		Command: "ssh user@bastion.example.test ls", RepoRoot: root,
+		Decision: "deny", RuleID: "P6.egress",
+		Reason: "network access to a non-allowlisted host: bastion.example.test",
+	}, audit.DefaultPath("")); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	if code := run([]string{"explain"}, strings.NewReader(""), &out, &errb); code != 0 {
+		t.Fatalf("explain: code=%d err=%q", code, errb.String())
+	}
+	if !strings.Contains(out.String(), "guardrail.toml") || !strings.Contains(out.String(), "egress_allowlist") {
+		t.Fatalf("explain output %q did not report missing guardrail.toml half", out.String())
+	}
 }

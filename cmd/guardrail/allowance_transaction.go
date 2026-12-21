@@ -60,6 +60,10 @@ func applyGlobalWebHost(host string, grant bool) error {
 }
 
 func applyRepoWebHost(repo, host string, grant bool) error {
+	return applyRepoSlotHost(repo, "web_hosts", host, grant)
+}
+
+func applyRepoSlotHost(repo, slot, host string, grant bool) error {
 	dir, err := allowanceJournalDir()
 	if err != nil {
 		return err
@@ -81,7 +85,7 @@ func applyRepoWebHost(repo, host string, grant bool) error {
 		return err
 	}
 	overlayPath := filepath.Join(repo, "guardrail.toml")
-	overlay, mode, _, _, err := overlayWebHostContent(overlayPath, host, grant)
+	overlay, mode, _, _, err := overlaySlotContent(overlayPath, slot, host, grant)
 	if err != nil {
 		return err
 	}
@@ -90,7 +94,11 @@ func applyRepoWebHost(repo, host string, grant bool) error {
 	}
 	key := op.GrantKey(repo)
 	repoGrant := op.Repos[key]
-	repoGrant.WebHosts = updateHost(repoGrant.WebHosts, host, grant)
+	if slot == "egress_allowlist" {
+		repoGrant.EgressAllowlist = updateHost(repoGrant.EgressAllowlist, host, grant)
+	} else {
+		repoGrant.WebHosts = updateHost(repoGrant.WebHosts, host, grant)
+	}
 	op.Repos[key] = repoGrant
 	operator, err := operatorConfigContent(op)
 	if err != nil {
