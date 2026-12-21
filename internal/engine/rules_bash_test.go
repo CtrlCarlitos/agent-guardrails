@@ -2672,6 +2672,38 @@ func TestWindowsWithinSafeMatchesCaseVariant(t *testing.T) {
 	}
 }
 
+func TestSelfControlAllowsReadOnlyHelp(t *testing.T) {
+	for _, cmd := range []string{
+		"guardrail egress grant --help",
+		"guardrail egress -h",
+		"guardrail night --help",
+		"guardrail rollback --help",
+	} {
+		if v := evalBash(t, cmd); v != nil {
+			t.Errorf("%s -> %+v, want allow", cmd, v)
+		}
+	}
+	for _, cmd := range []string{
+		"guardrail egress grant --scope repo --help",
+		"guardrail egress grant -- --help",
+		"guardrail egress grant --scope=repo --help",
+		`python3 -c 'print("guardrail egress grant --help")'`,
+	} {
+		if v := evalBash(t, cmd); v == nil || v.Decision != policy.Deny || v.RuleID != "P5.self-config" {
+			t.Errorf("%s -> %+v, want deny/P5.self-config", cmd, v)
+		}
+	}
+}
+
+func TestSedInPlaceOutOfRepoAsks(t *testing.T) {
+	if v := evalBash(t, `sed -i 's/a/b/' /etc/hosts`); v == nil || v.Decision != policy.Ask || v.RuleID != "P1.out-of-repo-write" {
+		t.Fatalf("sed -i outside repo -> %+v, want ask/P1.out-of-repo-write", v)
+	}
+	if v := evalBash(t, `sed 's/a/b/' /etc/hosts`); v != nil {
+		t.Fatalf("read-only sed -> %+v, want allow", v)
+	}
+}
+
 func TestRmRfAndFindDeleteGateGitWorktreeUnderTemp(t *testing.T) {
 	scratch := t.TempDir()
 	mainRepo := filepath.Join(scratch, "fixture")

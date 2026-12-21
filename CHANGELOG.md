@@ -7,6 +7,11 @@ explicitly in **Breaking** notes.
 ## Unreleased
 
 ### Policy
+- **Allow read-only `--help`/`-h` on guarded `guardrail` subcommands, gate out-of-repo `sed -i`, and name the offending fragment in `P3.unresolved` (#732).**
+  `P5.self-config` no longer denies `guardrail <subcommand...> --help|-h` when
+  no flags precede the help flag; `sed -i` out-of-repo writes now ask under
+  `P1.out-of-repo-write` consistently with redirects; and `P3.unresolved`
+  reasons include the offending statement fragment in compound commands.
 - **Gate recursive deletes (`rm -rf`, `find -delete`, `Remove-Item -Recurse`) targeting a git repository or linked worktree under temp roots (#729).**
   Deleting a directory that has a `.git` entry or directly contains one now
   asks under `P2.git-worktree-remove` instead of passing through the temp-root
