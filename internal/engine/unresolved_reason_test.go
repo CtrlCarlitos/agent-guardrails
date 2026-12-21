@@ -52,3 +52,21 @@ func TestUnresolvedCwdReasonIsUnchanged(t *testing.T) {
 		t.Fatalf("%+v; want the uncertain-cwd reason", v)
 	}
 }
+
+func TestUnresolvedReasonNamesOffendingFragmentInCompoundCommand(t *testing.T) {
+	for _, tc := range []struct {
+		cmd  string
+		frag string
+	}{
+		{`echo ok && cat "$X/a"`, `cat "$X/a"`},
+		{`mkdir -p out && cd out; cat f`, `cat f`},
+	} {
+		v := evalBash(t, tc.cmd)
+		if v == nil || v.RuleID != "P3.unresolved" {
+			t.Fatalf("%s -> %+v; want P3.unresolved", tc.cmd, v)
+		}
+		if !strings.Contains(v.Reason, tc.frag) {
+			t.Errorf("%s: reason %q does not name fragment %q", tc.cmd, v.Reason, tc.frag)
+		}
+	}
+}
