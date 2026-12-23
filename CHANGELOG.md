@@ -6,6 +6,12 @@ explicitly in **Breaking** notes.
 
 ## Unreleased
 
+### Engine
+- **Unwrap `wsl` and `powershell`/`pwsh` `-Command` invocations in command analysis (#752).**
+  `runnerInner` and `stripAndUnwrap` now recursively analyze the inner
+  command behind `wsl` (`--`, `-e`/`--exec`, or positional) and `powershell` /
+  `pwsh` (`-Command`), preserving base-policy verdicts across wrapper boundaries.
+
 ### Policy & CLI
 - **Resolve local `uds:.../cc-socks/<pid>.sock` `SendMessage` replies against `session-messages` grants and tailor `uds:`/`bridge:` guidance (#744).**
   `resolveLocalClaudePeerMessage` now resolves local `cc-socks/<pid>.sock`
