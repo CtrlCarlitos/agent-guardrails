@@ -41,6 +41,7 @@ var ruleHomeClasses = map[string]string{
 	// Decided by something the operator issued or set: a grant, night mode,
 	// the web-research posture, or the operator-action approval path.
 	"repository-delivery-authorized": homeOperator,
+	"local-session-message-allowed":  homeOperator,
 	"ask-allowed-by-night-mode":      homeOperator,
 	"ask-allowed-by-operator-grant":  homeOperator,
 	"web-research-enforcement-off":   homeOperator,

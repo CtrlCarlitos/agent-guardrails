@@ -2678,6 +2678,7 @@ func TestSelfControlAllowsReadOnlyHelp(t *testing.T) {
 		"guardrail egress -h",
 		"guardrail night --help",
 		"guardrail rollback --help",
+		"guardrail session-messages --help",
 	} {
 		if v := evalBash(t, cmd); v != nil {
 			t.Errorf("%s -> %+v, want allow", cmd, v)
@@ -2687,6 +2688,7 @@ func TestSelfControlAllowsReadOnlyHelp(t *testing.T) {
 		"guardrail egress grant --scope repo --help",
 		"guardrail egress grant -- --help",
 		"guardrail egress grant --scope=repo --help",
+		"guardrail session-messages grant --to /repo",
 		`python3 -c 'print("guardrail egress grant --help")'`,
 	} {
 		if v := evalBash(t, cmd); v == nil || v.Decision != policy.Deny || v.RuleID != "P5.self-config" {

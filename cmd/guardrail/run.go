@@ -44,6 +44,8 @@ usage: guardrail <command> [arguments]
   web-research on|off|status         operator-controlled native research enforcement
   egress grant|revoke               authorize (or withdraw) web hosts for guardrail fetch
       --scope repo|global --host a.example.com,b.example.com
+  session-messages grant|revoke|list  authorize local peer SendMessage to a receiver repo
+      --to <receiver-repo>
   operator <subcommand>                 manage operator authenticators and repository trust
       subcommands: enroll | add-authenticator | remove-authenticator | recover-reset | trust [repo-path] | untrust [repo-path]
   approvals list                       show pending approval requests
@@ -140,6 +142,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		file, terminal := stdin.(*os.File)
 		cwd, _ := os.Getwd()
 		return cmdEgress(args[1:], terminal && term.IsTerminal(int(file.Fd())), cwd, stdout, stderr)
+	case "session-messages":
+		file, terminal := stdin.(*os.File)
+		cwd, _ := os.Getwd()
+		return cmdSessionMessages(args[1:], terminal && term.IsTerminal(int(file.Fd())), cwd, stdout, stderr)
 	case "delivery":
 		return cmdDelivery(args[1:], operatorTerminal(stdin), stdin, stdout, stderr)
 	case "approvals":

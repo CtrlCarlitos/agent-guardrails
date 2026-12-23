@@ -171,12 +171,13 @@ func EgressHostGrantCommand(hosts ...string) string {
 
 // Policy is a fully merged, ready-to-evaluate policy.
 type Policy struct {
-	WebResearchOff     bool // populated only from machine-scoped Operator config
-	Slots              Slots
-	Recipes            RecipeConfig
-	Rules              []Rule
-	Waived             map[string]bool
-	UnknownToolPosture UnknownToolPosture
+	WebResearchOff      bool // populated only from machine-scoped Operator config
+	Slots               Slots
+	Recipes             RecipeConfig
+	Rules               []Rule
+	Waived              map[string]bool
+	UnknownToolPosture  UnknownToolPosture
+	SessionMessageRepos []string
 }
 
 // SortedWaivers returns the ids of active waivers in p, sorted. nil-safe.

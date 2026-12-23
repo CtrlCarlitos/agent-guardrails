@@ -6,6 +6,17 @@ explicitly in **Breaking** notes.
 
 ## Unreleased
 
+### Policy & CLI
+- **Add `guardrail session-messages` grant for local peer `SendMessage` and fix non-shell `host-auto-ask-escalated` guidance (#742).**
+  `guardrail session-messages grant|revoke|list --to <receiver-repo>`
+  authorizes local Claude Code `SendMessage` calls (`recipient_kind == "name"`,
+  never `bridge:`/`uds:`/`did:`/URLs) between specific sender and receiver
+  repositories via `waivers.toml` without relaxing ADR-0018's
+  `outwardReachAsks`, logs `sender`, `receiver`, and `bytes` (never content),
+  and warns if the receiver repo has a looser posture. Non-shell denials under
+  `host-auto-ask-escalated` now name the observed `permission_mode` and drop
+  `! <the exact command>` in favor of `Shift+Tab`.
+
 ### Policy & Adapter
 - **Authorize Orca's per-chat `ORCA_CHAT_SCRATCH_DIR` and pass `PermittedRoots` in `checkDestinationWrites` (#740).**
   `ParseClaude` now reads `ORCA_CHAT_SCRATCH_DIR` into `ToolCall.PermittedRoots`
