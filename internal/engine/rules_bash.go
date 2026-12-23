@@ -1053,7 +1053,7 @@ func checkDestinationWrites(s Simple, tc ToolCall, pol *policy.Policy) *policy.V
 	if command == "mv" {
 		for _, source := range moveSourceTargets(s.Argv) {
 			candidate := pathCandidate{posix: true, path: source, cwd: cwd, cwdUnknown: s.cwdUnknown}
-			authorized, lexical := authorizedPath(candidate, tc.RepoRoot, pol.Slots.SafeRoots, nil, true)
+			authorized, lexical := authorizedPath(candidate, tc.RepoRoot, pol.Slots.SafeRoots, tc.PermittedRoots, true)
 			if authorized {
 				continue
 			}
@@ -1075,7 +1075,7 @@ func checkDestinationWrites(s Simple, tc ToolCall, pol *policy.Policy) *policy.V
 			return ask("P1.out-of-repo-write", "writes to a remote destination outside configured safe roots: "+target)
 		}
 		candidate := pathCandidate{posix: true, path: target, cwd: cwd, cwdUnknown: s.cwdUnknown}
-		if authorized, _ := authorizedPath(candidate, tc.RepoRoot, pol.Slots.SafeRoots, nil, true); !authorized {
+		if authorized, _ := authorizedPath(candidate, tc.RepoRoot, pol.Slots.SafeRoots, tc.PermittedRoots, true); !authorized {
 			return ask("P1.out-of-repo-write", "writes to a path outside the repo and configured safe roots: "+target)
 		}
 	}
@@ -1974,7 +1974,7 @@ func checkFindActions(parsed findActionParseResult, s Simple, tc ToolCall, pol *
 	}
 	for _, output := range parsed.outputs {
 		candidate := pathCandidate{posix: true, path: output.value, cwd: simpleCwd(s, tc), cwdUnknown: s.cwdUnknown}
-		if authorized, _ := authorizedPath(candidate, tc.RepoRoot, pol.Slots.SafeRoots, nil, true); !authorized {
+		if authorized, _ := authorizedPath(candidate, tc.RepoRoot, pol.Slots.SafeRoots, tc.PermittedRoots, true); !authorized {
 			return ask("P1.out-of-repo-write", "writes to a path outside the repo and configured safe roots: "+output.value)
 		}
 	}

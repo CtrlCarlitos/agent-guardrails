@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 
 	"github.com/CtrlCarlitos/agent-guardrails/internal/engine"
@@ -123,8 +126,53 @@ func ParseClaude(r io.Reader) (engine.ToolCall, error) {
 		tc.InputShape = "opaque-object"
 	}
 	tc.RepoRoot = repoRoot(p.CWD)
+	if scratchDir := orcaChatScratchDir(); scratchDir != "" {
+		tc.PermittedRoots = []string{scratchDir}
+	}
 	tc.NativeWebResearch = nativeResearchCall(tc)
 	return tc, nil
+}
+
+func orcaChatScratchDir() string {
+	raw := strings.TrimSpace(os.Getenv("ORCA_CHAT_SCRATCH_DIR"))
+	if raw == "" || !filepath.IsAbs(raw) {
+		return ""
+	}
+	clean := filepath.Clean(raw)
+	parent := filepath.Dir(clean)
+	id := filepath.Base(clean)
+	if id == "" || id == "." || id == ".." || strings.ContainsAny(id, `/\`) {
+		return ""
+	}
+	var allowedParents []string
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		allowedParents = append(allowedParents, filepath.Join(home, ".orca", "chat-scratch"))
+	}
+	if cfg, err := os.UserConfigDir(); err == nil && cfg != "" {
+		allowedParents = append(allowedParents, filepath.Join(cfg, "orca", "chat-scratch"))
+	}
+	for _, allowed := range allowedParents {
+		if !samePathLexical(parent, allowed) {
+			continue
+		}
+		if resolved, err := filepath.EvalSymlinks(clean); err == nil {
+			if resolvedAllowed, err := filepath.EvalSymlinks(allowed); err == nil {
+				if !samePathLexical(filepath.Dir(resolved), resolvedAllowed) {
+					return ""
+				}
+			}
+		}
+		return clean
+	}
+	return ""
+}
+
+func samePathLexical(a, b string) bool {
+	a, b = filepath.Clean(a), filepath.Clean(b)
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(a, b)
+	}
+	return a == b
 }
 
 // claudeSubagentID is the shape of an id the Agent tool returns for a

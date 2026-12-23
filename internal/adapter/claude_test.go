@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -302,5 +304,38 @@ func TestCoverageDriftLineNamesToolsAndTheDoctorCommand(t *testing.T) {
 	}
 	if CoverageDriftLine("claude", "Claude Code 2.1.280", nil) != "" {
 		t.Fatal("no drift must render nothing")
+	}
+}
+
+func TestParseClaudeReadsConstrainedOrcaChatScratchDir(t *testing.T) {
+	cfgDir := t.TempDir()
+	t.Setenv("HOME", cfgDir)
+	t.Setenv("USERPROFILE", cfgDir)
+	t.Setenv("APPDATA", cfgDir)
+	t.Setenv("XDG_CONFIG_HOME", cfgDir)
+
+	valid := filepath.Join(cfgDir, ".orca", "chat-scratch", "chat-1")
+	if runtime.GOOS == "windows" {
+		valid = filepath.Join(cfgDir, "orca", "chat-scratch", "chat-1")
+	}
+	if err := os.MkdirAll(valid, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ORCA_CHAT_SCRATCH_DIR", valid)
+	tc, err := ParseClaude(strings.NewReader(`{"cwd":"/repo","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"cp a.png b.png"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tc.PermittedRoots) != 1 || tc.PermittedRoots[0] != valid {
+		t.Fatalf("PermittedRoots = %v, want [%s]", tc.PermittedRoots, valid)
+	}
+
+	t.Setenv("ORCA_CHAT_SCRATCH_DIR", filepath.Join(cfgDir, "arbitrary"))
+	tc2, err := ParseClaude(strings.NewReader(`{"cwd":"/repo","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"cp a.png b.png"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tc2.PermittedRoots) != 0 {
+		t.Fatalf("unconstrained ORCA_CHAT_SCRATCH_DIR accepted: %v", tc2.PermittedRoots)
 	}
 }

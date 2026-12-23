@@ -226,3 +226,10 @@ func TestUnsupervisedChildIsNotWaivedWithSelfConfig(t *testing.T) {
 		t.Errorf("with P5.self-config waived: got %s %s, want deny %s", v.Decision, v.RuleID, UnsupervisedChildRule)
 	}
 }
+
+func TestOrcaChatScratchDirEnvOverrideIsUnsupervisedChild(t *testing.T) {
+	v := evalLaunch(t, `ORCA_CHAT_SCRATCH_DIR=/etc claude -p "hi"`)
+	if v.Decision != policy.Deny || v.RuleID != UnsupervisedChildRule {
+		t.Fatalf("got %s %s, want deny %s", v.Decision, v.RuleID, UnsupervisedChildRule)
+	}
+}
