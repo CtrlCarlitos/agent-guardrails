@@ -60,4 +60,26 @@ func TestEscalatedDenyGuidanceCarriesTheHandoffWithinTheModelBound(t *testing.T)
 			t.Errorf("%s: next step contradicts the handoff:\n%s", c.plane, got)
 		}
 	}
+
+	// #744: unresolvable uds: and bridge: SendMessage must not suggest re-running
+	// `guardrail session-messages grant`; uds: should point to from-name.
+	for _, tc := range []struct {
+		to     string
+		want   string
+		forbid string
+	}{
+		{"uds:/tmp/other.sock", "from-name", "session-messages grant"},
+		{"bridge:session_01", "Shift+Tab", "session-messages grant"},
+	} {
+		payload := `{"cwd":"/repo","permission_mode":"bypassPermissions","hook_event_name":"PreToolUse","tool_name":"SendMessage","tool_input":{"to":` + strconvQuote(tc.to) + `,"message":"hi"}}`
+		parsed, err := ParseClaude(strings.NewReader(payload))
+		if err != nil {
+			t.Fatal(err)
+		}
+		v := engine.Evaluate(parsed, &policy.Policy{})
+		got := guidanceForModel(v, "")
+		if !strings.Contains(got, tc.want) || strings.Contains(got, tc.forbid) {
+			t.Errorf("SendMessage to %q guidance = %q (want %q, forbid %q)", tc.to, got, tc.want, tc.forbid)
+		}
+	}
 }

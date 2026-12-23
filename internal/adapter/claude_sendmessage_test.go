@@ -129,6 +129,30 @@ func TestParseClaudeSendMessageResolvesLocalSessionAndAllowsGrantedRepo(t *testi
 	if btc.PeerMessage != nil {
 		t.Fatalf("bridge target must not set PeerMessage: %+v", btc.PeerMessage)
 	}
+
+	// Local cc-socks/<pid>.sock uds: reply resolves to receiverRepo and is allowed when granted.
+	udsPayload := `{"cwd":` + strconvQuote(senderRepo) + `,"permission_mode":"bypassPermissions","hook_event_name":"PreToolUse","tool_name":"SendMessage","tool_input":{"to":"uds:/run/user/1000/cc-socks/384338.sock","recipient_kind":"uds","message":"reply-secret"}}`
+	utc, err := ParseClaude(strings.NewReader(udsPayload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if utc.PeerMessage == nil || utc.PeerMessage.ReceiverRoot != receiverRepo {
+		t.Fatalf("uds PeerMessage = %+v, want ReceiverRoot=%s", utc.PeerMessage, receiverRepo)
+	}
+	udsAllowed := engine.Evaluate(utc, &policy.Policy{SessionMessageRepos: []string{receiverRepo}})
+	if udsAllowed.Decision != policy.Allow || udsAllowed.RuleID != "local-session-message-allowed" {
+		t.Fatalf("granted uds reply = %+v, want allow/local-session-message-allowed", udsAllowed)
+	}
+
+	// Arbitrary non-cc-socks uds socket must NOT resolve as a local session.
+	evilUds := `{"cwd":` + strconvQuote(senderRepo) + `,"permission_mode":"bypassPermissions","hook_event_name":"PreToolUse","tool_name":"SendMessage","tool_input":{"to":"uds:/tmp/other.sock","recipient_kind":"uds","message":"hi"}}`
+	etc, err := ParseClaude(strings.NewReader(evilUds))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if etc.PeerMessage != nil {
+		t.Fatalf("non-cc-socks uds must not set PeerMessage: %+v", etc.PeerMessage)
+	}
 }
 
 func strconvQuote(s string) string {
