@@ -7,6 +7,13 @@ explicitly in **Breaking** notes.
 ## Unreleased
 
 ### Policy & CLI
+- **Support `--scope global --ssh` for `guardrail egress grant|revoke` (#751).**
+  `guardrail egress grant|revoke --scope global --host ... --ssh` now
+  writes and revokes `[egress_allowlist] global` in `waivers.toml`, merges
+  those hosts into `Policy.Slots.EgressAllowlist` across repositories, and
+  handles global `egress-host-grant` approvals and `OperatorActionSatisfied`.
+
+### Policy & CLI
 - **Resolve local `uds:.../cc-socks/<pid>.sock` `SendMessage` replies against `session-messages` grants and tailor `uds:`/`bridge:` guidance (#744).**
   `resolveLocalClaudePeerMessage` now resolves local `cc-socks/<pid>.sock`
   reply addresses via `~/.claude/sessions/<pid>.json` so granted peer replies

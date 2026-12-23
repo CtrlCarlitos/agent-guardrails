@@ -179,3 +179,37 @@ func TestEgressGrantSSHWritesAndRevokesEgressAllowlist(t *testing.T) {
 		t.Fatalf("revoke --ssh did not remove entry: op=%v ov=%v", op.AllowsEgress(root, "bastion.example.test"), ov.EgressAllowlist)
 	}
 }
+
+func TestEgressGrantGlobalSSHWritesAndRevokesGlobalEgressAllowlist(t *testing.T) {
+	setOperatorEnv(t)
+	nonRepo := t.TempDir()
+	var out, errb bytes.Buffer
+	if code := cmdEgress([]string{"grant", "--scope", "global", "--host", "github.com", "--ssh"}, true, nonRepo, &out, &errb); code != 0 {
+		t.Fatalf("global grant --ssh: code=%d err=%q", code, errb.String())
+	}
+	if !strings.Contains(out.String(), "egress_allowlist") || !strings.Contains(out.String(), "scope=global") {
+		t.Fatalf("global grant --ssh stdout = %q", out.String())
+	}
+	op, err := policy.LoadOperatorConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(op.GlobalEgressAllowlist, ",") != "github.com" {
+		t.Fatalf("GlobalEgressAllowlist = %v", op.GlobalEgressAllowlist)
+	}
+	if len(op.GlobalWebHosts) != 0 {
+		t.Fatalf("GlobalWebHosts = %v, want empty", op.GlobalWebHosts)
+	}
+
+	out.Reset()
+	if code := cmdEgress([]string{"revoke", "--scope", "global", "--host", "github.com", "--ssh"}, true, nonRepo, &out, &errb); code != 0 {
+		t.Fatalf("global revoke --ssh: code=%d err=%q", code, errb.String())
+	}
+	op, err = policy.LoadOperatorConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(op.GlobalEgressAllowlist) != 0 {
+		t.Fatalf("GlobalEgressAllowlist after revoke = %v, want empty", op.GlobalEgressAllowlist)
+	}
+}

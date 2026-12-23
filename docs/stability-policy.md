@@ -132,7 +132,7 @@ platform config directory (`internal/policy/operator.go`; layout in
 repository path with `waive`, `secret_allow`, `audit_log`, `egress_allowlist`,
 `web_hosts`, `session_message_repos` (#742), `[[grant]]` entries, `[<repo>.delivery]` (`DeliveryPolicy`, #606),
 and `[<repo>.trust]` (`TrustSnapshot` bulk Overlay snapshots, #131); the global
-`[web_hosts] global` and `[web_research] enforcement` tables; and the top-level
+`[web_hosts] global`, `[egress_allowlist] global` (#751), and `[web_research] enforcement` tables; and the top-level
 `approval = "prompt" | "passkey"` key (missing means `"prompt"`; an unknown
 value makes the file unreadable, and an unreadable file means `"passkey"`;
 [ADR-0033](adr/0033-operator-approvals-default-to-a-prompt.md)). A binary
