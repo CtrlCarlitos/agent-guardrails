@@ -6,6 +6,14 @@ explicitly in **Breaking** notes.
 
 ## Unreleased
 
+### Policy & Adapter
+- **Authorize Orca's per-chat `ORCA_CHAT_SCRATCH_DIR` and pass `PermittedRoots` in `checkDestinationWrites` (#740).**
+  `ParseClaude` now reads `ORCA_CHAT_SCRATCH_DIR` into `ToolCall.PermittedRoots`
+  when it resolves to `~/.orca/chat-scratch/<id>` (or `$APPDATA/orca/chat-scratch/<id>`
+  on Windows), `checkDestinationWrites` (`cp`/`mv`/`tee`/etc.) and `find` outputs
+  consult `ToolCall.PermittedRoots` alongside `Write`/`Edit` and redirects, and
+  `ORCA_CHAT_SCRATCH_DIR` is guarded under `P5.unsupervised-child`.
+
 ## v0.23.54-dev (2026-12-20)
 
 ### Policy

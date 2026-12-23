@@ -53,7 +53,7 @@ func agentHostVariable(name string) bool {
 	switch name {
 	case "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA",
 		"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "PATH",
-		"CLAUDE_CONFIG_DIR", "CLAUDE_CODE_SIMPLE", "CODEX_HOME", "ANTIGRAVITY_APP_DATA_DIR":
+		"CLAUDE_CONFIG_DIR", "CLAUDE_CODE_SIMPLE", "CODEX_HOME", "ANTIGRAVITY_APP_DATA_DIR", "ORCA_CHAT_SCRATCH_DIR":
 		return true
 	}
 	return strings.HasPrefix(name, "OPENCODE_CONFIG") || strings.HasPrefix(name, "GUARDRAIL_")

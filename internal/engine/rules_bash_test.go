@@ -2748,3 +2748,40 @@ func TestRmRfAndFindDeleteGateGitWorktreeUnderTemp(t *testing.T) {
 		})
 	}
 }
+
+func TestPermittedRootsAllowCopyInsideNotRoot(t *testing.T) {
+	scratch := filepath.Join(outsideRepoTarget(), "orca-chat-scratch", "abc123")
+	repo := repoRootForHost()
+	allowed := checkBash(ToolCall{
+		Plane: "claude", Tool: "Bash",
+		Command:        "cp shot.png " + filepath.ToSlash(filepath.Join(scratch, "shot.png")),
+		CWD:            repo,
+		RepoRoot:       repo,
+		PermittedRoots: []string{scratch},
+	}, bashPol())
+	if allowed != nil {
+		t.Fatalf("cp into PermittedRoots -> %+v, want allow", allowed)
+	}
+	exactRoot := checkBash(ToolCall{
+		Plane: "claude", Tool: "Bash",
+		Command:        "cp shot.png " + filepath.ToSlash(scratch),
+		CWD:            repo,
+		RepoRoot:       repo,
+		PermittedRoots: []string{scratch},
+	}, bashPol())
+	if exactRoot == nil || exactRoot.Decision != policy.Ask || exactRoot.RuleID != "P1.out-of-repo-write" {
+		t.Fatalf("cp onto exact PermittedRoots dir -> %+v, want ask/P1.out-of-repo-write", exactRoot)
+	}
+}
+
+func TestQuotedHeredocSingleQuotedEchoAndCdChainAllow(t *testing.T) {
+	for _, cmd := range []string{
+		"cat > /repo/proof.sh <<'EOF'\n#!/bin/bash\nbefore=$(docker inspect -f '{{.State.StartedAt}}' \"$NAME\")\nEOF",
+		`sh -c 'echo ok; echo "user=${ADMIN_USER:-unset} len=${#ADMIN_PASSWORD}"'`,
+		"cd /repo/bin && sed -i 's/a/b/' file.py && python3 -m unittest | tail -3 && cd .. && git add -- file.py && git commit -q -m \"msg\" && git log --oneline -1\ncat >> /repo/.superpowers/report.md <<'EOF'\nok\nEOF",
+	} {
+		if v := evalBash(t, cmd); v != nil {
+			t.Errorf("%q -> %+v, want allow", cmd, v)
+		}
+	}
+}
