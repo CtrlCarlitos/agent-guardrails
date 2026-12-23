@@ -34,6 +34,11 @@
  "custom.json": {
   "exit": 2
  },
+ "execute.json": {
+  "exit": 2,
+  "decision": "deny",
+  "rule": "capability-deny"
+ },
  "future-tool.json": {
   "exit": 0
  },

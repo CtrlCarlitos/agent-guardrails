@@ -21,6 +21,7 @@ var opencodeTools = []ToolSpec{
 	{"skill", "skill", policy.CapabilitySafeControl},
 	{"todowrite", "todowrite", policy.CapabilitySafeControl},
 	{"task", "task", policy.CapabilityDelegation},
+	{"execute", "execute", policy.CapabilityDeny},
 }
 
 func OpencodeTool(nativeTool string) (ToolSpec, bool) {

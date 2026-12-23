@@ -1,0 +1,9 @@
+{
+  "session_id": "opencode-execute-test",
+  "event": "pre",
+  "tool": "execute",
+  "cwd": ".",
+  "arguments": {
+    "code": "return 1;"
+  }
+}

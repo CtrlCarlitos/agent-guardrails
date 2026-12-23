@@ -324,3 +324,18 @@ func TestParseOpencodePathlessMutationStillFailsClosed(t *testing.T) {
 		t.Fatalf("mutation without target = %+v paths=%v, want fail-closed projection", tc, tc.Paths)
 	}
 }
+
+func TestParseOpencodeExecuteIsContractedAsDenyCapability(t *testing.T) {
+	raw := `{"session_id":"s1","event":"pre","tool":"execute","cwd":"/repo","arguments":{"code":"return 1"}}`
+	tc, err := ParseOpencode(strings.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tc.Capability != policy.CapabilityDeny {
+		t.Fatalf("execute capability = %q, want %q", tc.Capability, policy.CapabilityDeny)
+	}
+	v := engine.Evaluate(tc, &policy.Policy{})
+	if v.Decision != policy.Deny || v.RuleID != "capability-deny" || !strings.Contains(v.Reason, "Code Mode") {
+		t.Fatalf("Evaluate(execute) = %+v, want deny/capability-deny mentioning Code Mode", v)
+	}
+}

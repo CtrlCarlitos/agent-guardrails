@@ -6,6 +6,13 @@ explicitly in **Breaking** notes.
 
 ## Unreleased
 
+### Plane Contract & Engine
+- **Contract OpenCode's Code Mode `execute` tool under `CapabilityDeny` (#748).**
+  `opencodeTools` now classifies `execute` as `policy.CapabilityDeny` instead
+  of falling through to `unknown-native-tool`, and `Evaluate` explains that
+  Code Mode JavaScript execution bypasses per-call Guardrail mediation so the
+  agent should call the underlying tools directly.
+
 ### Policy & CLI
 - **Resolve local `uds:.../cc-socks/<pid>.sock` `SendMessage` replies against `session-messages` grants and tailor `uds:`/`bridge:` guidance (#744).**
   `resolveLocalClaudePeerMessage` now resolves local `cc-socks/<pid>.sock`
