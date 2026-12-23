@@ -15,19 +15,27 @@ func Guidance(v policy.Verdict, action string) string {
 		if v.RuleID == OperatorActionAskRuleID {
 			return operatorAskGuidance(v)
 		}
+		tail := askAuditTail(v.RuleID)
 		if policy.RequiresFreshApproval(v.RuleID) {
-			return fmt.Sprintf("Operator authorization required: %s. Exact action: %s. %s", v.Reason, action, askApprovalPath(v))
+			return fmt.Sprintf("Operator authorization required: %s. Exact action: %s. %s%s", v.Reason, action, askApprovalPath(v), tail)
 		}
 		// #446: a Windows-only suffix here ("in-session approval is not yet
 		// available … run it from a terminal") outlived the ADR-0021 broker it
 		// waited on and sent agents to the operator's terminal instead of
 		// asking. The exact-retry approval works on every OS.
-		return fmt.Sprintf("Operator authorization required: %s. Request authorization for this exact action: %s. If the operator approves, retry this exact tool call within 10 minutes. If the authorization expires, stop and wait for the operator to return — say what you were doing and that approval expired; do not keep retrying. Do not alter or broaden the action. %s", v.Reason, action, askApprovalPath(v))
+		return fmt.Sprintf("Operator authorization required: %s. Request authorization for this exact action: %s. If the operator approves, retry this exact tool call within 10 minutes. If the authorization expires, stop and wait for the operator to return — say what you were doing and that approval expired; do not keep retrying. Do not alter or broaden the action. %s%s", v.Reason, action, askApprovalPath(v), tail)
 	case policy.Deny:
 		return fmt.Sprintf("Guardrail denied this action: %s. %s If this verdict seems wrong or blocks legitimate work, report it to the operator with: the exact tool call, the rule ID (%s), your guardrail version, what you were trying to do, and what you did instead. Do not work around it silently.", v.Reason, denyNextStep(v), v.RuleID)
 	default:
 		return v.Reason
 	}
+}
+
+func askAuditTail(ruleID string) string {
+	if ruleID == "" {
+		return " Details: `guardrail explain` or `guardrail report`."
+	}
+	return fmt.Sprintf(" Rule ID (%s). Details: `guardrail explain` or `guardrail report`.", ruleID)
 }
 
 // NextStep is the continuation Guidance gives the model for v, without the

@@ -6,6 +6,10 @@ explicitly in **Breaking** notes.
 
 ## Unreleased
 
+### Adapter
+- **Include the rule ID and `guardrail explain` / `guardrail report` hint in `ask` guidance (#749).**
+  `Guidance` for `policy.Ask` now appends `Rule ID (<id>). Details: \`guardrail explain\` or \`guardrail report\`.` so agents and operators see both the triggered rule ID and the inspection/reporting commands without reading `audit.jsonl` directly.
+
 ### Policy & CLI
 - **Resolve local `uds:.../cc-socks/<pid>.sock` `SendMessage` replies against `session-messages` grants and tailor `uds:`/`bridge:` guidance (#744).**
   `resolveLocalClaudePeerMessage` now resolves local `cc-socks/<pid>.sock`
