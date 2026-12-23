@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -106,6 +107,7 @@ func ParseClaude(r io.Reader) (engine.ToolCall, error) {
 	if p.ToolName == "SendMessage" {
 		tc.Capability = claudeSendMessageCapability(input)
 		if tc.Capability == policy.CapabilityExternal {
+			tc.PeerTargetKind = classifyClaudePeerTargetKind(input)
 			tc.PeerMessage = resolveLocalClaudePeerMessage(input)
 		}
 	}
@@ -210,18 +212,32 @@ func claudeSendMessageCapability(input map[string]any) policy.Capability {
 	}
 }
 
+func classifyClaudePeerTargetKind(input map[string]any) string {
+	to, _ := input["to"].(string)
+	lower := strings.ToLower(to)
+	switch {
+	case strings.HasPrefix(lower, "uds:"):
+		return "uds"
+	case strings.HasPrefix(lower, "bridge:"), strings.HasPrefix(lower, "did:"), strings.Contains(lower, "://"):
+		return "remote"
+	default:
+		return "name"
+	}
+}
+
 // resolveLocalClaudePeerMessage resolves a local Claude Code peer session
-// target (`recipient_kind == "name"`, never bridge:/uds:/did:/URLs) via
-// `~/.claude/sessions/*.json` to its repository root (#742). Returns nil if
-// the target is remote, ambiguous, or unresolvable so it stays External.
+// target (`recipient_kind == "name"`, or a local `uds:...cc-socks/<pid>.sock`
+// reply address, never bridge:/did:/URLs) via `~/.claude/sessions/*.json` to
+// its repository root (#742, #744). Returns nil if the target is remote,
+// ambiguous, or unresolvable so it stays External.
 func resolveLocalClaudePeerMessage(input map[string]any) *engine.PeerMessage {
 	to, _ := input["to"].(string)
 	kind, _ := input["recipient_kind"].(string)
-	if to == "" || kind != "name" {
+	if to == "" {
 		return nil
 	}
 	lower := strings.ToLower(to)
-	if strings.HasPrefix(lower, "bridge:") || strings.HasPrefix(lower, "uds:") || strings.HasPrefix(lower, "did:") || strings.Contains(lower, "://") {
+	if strings.HasPrefix(lower, "bridge:") || strings.HasPrefix(lower, "did:") || strings.Contains(lower, "://") {
 		return nil
 	}
 	home, err := os.UserHomeDir()
@@ -229,13 +245,12 @@ func resolveLocalClaudePeerMessage(input map[string]any) *engine.PeerMessage {
 		return nil
 	}
 	sessDir := filepath.Join(home, ".claude", "sessions")
-	name, pid := splitClaudeSessionTarget(to)
 	type sessMeta struct {
 		CWD  string `json:"cwd"`
 		Name string `json:"name"`
 	}
-	readMeta := func(path string) (sessMeta, bool) {
-		raw, err := os.ReadFile(path)
+	readMeta := func(p string) (sessMeta, bool) {
+		raw, err := os.ReadFile(p)
 		if err != nil {
 			return sessMeta{}, false
 		}
@@ -246,30 +261,49 @@ func resolveLocalClaudePeerMessage(input map[string]any) *engine.PeerMessage {
 		return m, true
 	}
 	var resolvedCWD string
-	if pid != "" {
+	if strings.HasPrefix(lower, "uds:") {
+		if kind == "agent" || kind == "main" {
+			return nil
+		}
+		pid := udsLocalCCSockPID(to)
+		if pid == "" {
+			return nil
+		}
 		m, ok := readMeta(filepath.Join(sessDir, pid+".json"))
-		if !ok || (m.Name != "" && m.Name != name) {
+		if !ok {
 			return nil
 		}
 		resolvedCWD = m.CWD
 	} else {
-		entries, err := os.ReadDir(sessDir)
-		if err != nil {
+		if kind != "name" {
 			return nil
 		}
-		var matches []string
-		for _, entry := range entries {
-			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
-				continue
+		name, pid := splitClaudeSessionTarget(to)
+		if pid != "" {
+			m, ok := readMeta(filepath.Join(sessDir, pid+".json"))
+			if !ok || (m.Name != "" && m.Name != name) {
+				return nil
 			}
-			if m, ok := readMeta(filepath.Join(sessDir, entry.Name())); ok && m.Name == name {
-				matches = append(matches, m.CWD)
+			resolvedCWD = m.CWD
+		} else {
+			entries, err := os.ReadDir(sessDir)
+			if err != nil {
+				return nil
 			}
+			var matches []string
+			for _, entry := range entries {
+				if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
+					continue
+				}
+				if m, ok := readMeta(filepath.Join(sessDir, entry.Name())); ok && m.Name == name {
+					matches = append(matches, m.CWD)
+				}
+			}
+			if len(matches) != 1 {
+				return nil
+			}
+			resolvedCWD = matches[0]
 		}
-		if len(matches) != 1 {
-			return nil
-		}
-		resolvedCWD = matches[0]
 	}
 	root := repoRoot(resolvedCWD)
 	if root == "" {
@@ -280,6 +314,31 @@ func resolveLocalClaudePeerMessage(input map[string]any) *engine.PeerMessage {
 		msg, _ = input["content"].(string)
 	}
 	return &engine.PeerMessage{ReceiverRoot: filepath.Clean(root), Bytes: len(msg)}
+}
+
+func udsLocalCCSockPID(to string) string {
+	raw := to[len("uds:"):]
+	if !strings.HasPrefix(raw, "/") || strings.Contains(raw, "..") {
+		return ""
+	}
+	clean := path.Clean(raw)
+	if path.Base(path.Dir(clean)) != "cc-socks" {
+		return ""
+	}
+	base := path.Base(clean)
+	if !strings.HasSuffix(base, ".sock") {
+		return ""
+	}
+	pid := strings.TrimSuffix(base, ".sock")
+	if pid == "" {
+		return ""
+	}
+	for i := 0; i < len(pid); i++ {
+		if pid[i] < '0' || pid[i] > '9' {
+			return ""
+		}
+	}
+	return pid
 }
 
 func splitClaudeSessionTarget(to string) (name, pid string) {

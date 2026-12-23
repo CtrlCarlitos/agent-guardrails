@@ -68,7 +68,14 @@ func escalatedReason(tc ToolCall, origin string) string {
 		}
 		msg := "the host's " + mode + " permission mode would answer this ask (" + origin + ") itself; denied. Switch to default mode (Shift+Tab in Claude Code) so it asks the operator; if the mode won't change, the operator must relay it"
 		if tc.NativeTool == "SendMessage" {
-			msg += " (or grant: guardrail session-messages grant --to <receiver-repo>)"
+			switch tc.PeerTargetKind {
+			case "uds":
+				msg += "; uds: socket did not resolve to a granted local session (send to the peer's from-name if a grant exists)"
+			case "remote":
+				// Remote/cloud sessions are never covered by local session-messages grants.
+			default:
+				msg += " (or grant: guardrail session-messages grant --to <receiver-repo>)"
+			}
 		}
 		return msg
 	}

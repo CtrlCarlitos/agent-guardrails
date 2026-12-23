@@ -908,10 +908,12 @@ guardrail session-messages list
 guardrail session-messages revoke --to <receiver-repo>
 ```
 
-- **Local names only:** Only `recipient_kind == "name"` targets whose
-  `~/.claude/sessions/*.json` entry resolves to an authorized `<receiver-repo>`
-  are allowed (`local-session-message-allowed`). `bridge:`, `uds:`, `did:`,
-  URLs, and unresolvable names stay `capability-external`.
+- **Local sessions only:** `recipient_kind == "name"` targets and local
+  `uds:.../cc-socks/<pid>.sock` reply addresses whose
+  `~/.claude/sessions/<pid>.json` entry resolves to an authorized
+  `<receiver-repo>` are allowed (`local-session-message-allowed`). `bridge:`,
+  `did:`, URLs, non-`cc-socks` `uds:` sockets, and unresolvable targets stay
+  `capability-external`.
 - **Audit:** Each allowed message logs sender root, receiver root, and byte
   size in `audit.jsonl` (never message content).
 - **Risks not removed:** Prompt-injected instructions can hop from a peer

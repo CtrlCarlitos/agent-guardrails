@@ -33,6 +33,7 @@ type ToolCall struct {
 	HostAutoApproves   bool         // adapter-validated host posture: the host answers permission asks itself (auto/bypass mode, #559); never model-supplied
 	HostPermissionMode string       // adapter-observed host permission mode (e.g. "auto", "bypassPermissions")
 	PeerMessage        *PeerMessage // adapter-resolved local peer SendMessage target (#742)
+	PeerTargetKind     string       // "name", "uds", or "remote" for SendMessage guidance (#744)
 	CWD                string
 	RepoRoot           string // git top-level for CWD, or CWD if not a repo
 	Raw                json.RawMessage

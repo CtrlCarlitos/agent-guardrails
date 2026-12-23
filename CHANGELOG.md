@@ -7,6 +7,13 @@ explicitly in **Breaking** notes.
 ## Unreleased
 
 ### Policy & CLI
+- **Resolve local `uds:.../cc-socks/<pid>.sock` `SendMessage` replies against `session-messages` grants and tailor `uds:`/`bridge:` guidance (#744).**
+  `resolveLocalClaudePeerMessage` now resolves local `cc-socks/<pid>.sock`
+  reply addresses via `~/.claude/sessions/<pid>.json` so granted peer replies
+  work without failing first; unresolvable `uds:` targets point to `from-name`
+  and `bridge:`/`did:` targets no longer suggest `guardrail session-messages grant`.
+
+### Policy & CLI
 - **Add `guardrail session-messages` grant for local peer `SendMessage` and fix non-shell `host-auto-ask-escalated` guidance (#742).**
   `guardrail session-messages grant|revoke|list --to <receiver-repo>`
   authorizes local Claude Code `SendMessage` calls (`recipient_kind == "name"`,

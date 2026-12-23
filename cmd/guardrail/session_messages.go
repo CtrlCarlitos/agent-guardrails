@@ -18,7 +18,9 @@ const sessionMessagesUsage = `usage:
   guardrail session-messages list
 
 Authorizes local peer SendMessage calls from the current repository to a
-session rooted in <receiver-repo>. Must be run from an operator terminal.
+session rooted in <receiver-repo> (by session name or a local cc-socks/<pid>.sock
+reply address; bridge:, did:, and other sockets stay denied). Must be run from
+an operator terminal.
 
 Risks not removed by this grant:
 - Prompt-injected instructions can hop from a peer session, though the
