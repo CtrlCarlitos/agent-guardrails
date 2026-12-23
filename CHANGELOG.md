@@ -6,6 +6,13 @@ explicitly in **Breaking** notes.
 
 ## Unreleased
 
+### Engine
+- **Exempt standalone `git init` scratch repositories under temp roots from `P2.git-worktree-remove` (#750).**
+  `containsGitWorktree` now skips `.git` directories inside `systemTempRoots()`
+  that belong to a standalone `git init` repository with no `[remote ...]`
+  section, no `commondir`, and `!sameRepository`, while continuing to gate
+  linked worktrees, same-repository targets, and clones with remotes.
+
 ### Policy & CLI
 - **Resolve local `uds:.../cc-socks/<pid>.sock` `SendMessage` replies against `session-messages` grants and tailor `uds:`/`bridge:` guidance (#744).**
   `resolveLocalClaudePeerMessage` now resolves local `cc-socks/<pid>.sock`

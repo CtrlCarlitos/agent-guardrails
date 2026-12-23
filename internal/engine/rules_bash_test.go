@@ -2751,6 +2751,53 @@ func TestRmRfAndFindDeleteGateGitWorktreeUnderTemp(t *testing.T) {
 	}
 }
 
+func TestRmRfAllowsStandaloneGitInitRepoInTempButStillGatesRemoteClone(t *testing.T) {
+	otherRepo := t.TempDir()
+
+	standaloneParent := t.TempDir()
+	standalone := filepath.Join(standaloneParent, "scratch-init")
+	if err := os.MkdirAll(filepath.Join(standalone, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(standalone, ".git", "config"), []byte("[core]\n\trepositoryformatversion = 0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []string{
+		"rm -rf " + filepath.ToSlash(standalone),
+		"rm -rf " + filepath.ToSlash(standaloneParent),
+		"find " + filepath.ToSlash(standalone) + " -delete",
+	} {
+		v := checkBash(ToolCall{Plane: "claude", Tool: "Bash", Command: cmd, CWD: otherRepo, RepoRoot: otherRepo}, bashPol())
+		if v != nil {
+			t.Fatalf("standalone temp git init %s -> %+v, want allow", cmd, v)
+		}
+	}
+
+	remoteClone := filepath.Join(t.TempDir(), "remote-clone")
+	if err := os.MkdirAll(filepath.Join(remoteClone, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(remoteClone, ".git", "config"), []byte("[remote \"origin\"]\n\turl = https://example.com/repo.git\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	v := checkBash(ToolCall{Plane: "claude", Tool: "Bash", Command: "rm -rf " + filepath.ToSlash(remoteClone), CWD: otherRepo, RepoRoot: otherRepo}, bashPol())
+	if v == nil || v.Decision != policy.Ask || v.RuleID != "P2.git-worktree-remove" {
+		t.Fatalf("remote clone rm -rf -> %+v, want ask/P2.git-worktree-remove", v)
+	}
+
+	linkedWt := filepath.Join(t.TempDir(), "linked-wt")
+	if err := os.MkdirAll(linkedWt, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(linkedWt, ".git"), []byte("gitdir: /somewhere\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	v2 := checkBash(ToolCall{Plane: "claude", Tool: "Bash", Command: "rm -rf " + filepath.ToSlash(linkedWt), CWD: otherRepo, RepoRoot: otherRepo}, bashPol())
+	if v2 == nil || v2.Decision != policy.Ask || v2.RuleID != "P2.git-worktree-remove" {
+		t.Fatalf("linked worktree rm -rf -> %+v, want ask/P2.git-worktree-remove", v2)
+	}
+}
+
 func TestPermittedRootsAllowCopyInsideNotRoot(t *testing.T) {
 	scratch := filepath.Join(outsideRepoTarget(), "orca-chat-scratch", "abc123")
 	repo := repoRootForHost()
