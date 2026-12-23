@@ -6,6 +6,14 @@ explicitly in **Breaking** notes.
 
 ## Unreleased
 
+### Engine & Adapter
+- **Use PowerShell remediation in `P4.credential-print`, set `ShellPowerShell` for OpenCode `bash` on Windows, and allow standalone `$env:NAME` reads (#746).**
+  `checkCredentialPrint` now suggests `$env:HOME` instead of `printenv HOME`
+  when `s.PowerShell` is true, `ParseOpencode` sets `tc.Shell = engine.ShellPowerShell`
+  for `bash` calls on Windows, and `unresolvedPolicyPosition` allows a bare
+  `$env:NAME` variable read in PowerShell so non-secret reads run without
+  asking `P3.unresolved` while secret-named variables still trigger `P4.credential-print`.
+
 ### Policy & CLI
 - **Resolve local `uds:.../cc-socks/<pid>.sock` `SendMessage` replies against `session-messages` grants and tailor `uds:`/`bridge:` guidance (#744).**
   `resolveLocalClaudePeerMessage` now resolves local `cc-socks/<pid>.sock`

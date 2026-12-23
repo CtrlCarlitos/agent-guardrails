@@ -2787,3 +2787,22 @@ func TestQuotedHeredocSingleQuotedEchoAndCdChainAllow(t *testing.T) {
 		}
 	}
 }
+
+func TestPowerShellStandaloneEnvVarReadAllowed(t *testing.T) {
+	repo := repoRootForHost()
+	v := checkBash(ToolCall{
+		Plane: "opencode", Tool: "Bash", Shell: ShellPowerShell,
+		Command: "$env:GIT_CONFIG_COUNT", CWD: repo, RepoRoot: repo,
+	}, bashPol())
+	if v != nil {
+		t.Fatalf("$env:GIT_CONFIG_COUNT -> %+v, want allow", v)
+	}
+
+	vSecret := Evaluate(ToolCall{
+		Plane: "opencode", Tool: "Bash", Shell: ShellPowerShell, Capability: policy.CapabilityCommand,
+		Command: "$env:GITHUB_TOKEN", CWD: repo, RepoRoot: repo,
+	}, bashPol())
+	if vSecret.Decision != policy.Ask || vSecret.RuleID != "P4.credential-print" {
+		t.Fatalf("$env:GITHUB_TOKEN -> %+v, want ask/P4.credential-print", vSecret)
+	}
+}
