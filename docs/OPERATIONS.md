@@ -893,3 +893,28 @@ stale checkouts do not accumulate or corrupt repo-walking checks (#84):
      `testenv.IsNestedCheckout` treats every directory under `.worktrees/` and
      `.claude/worktrees/` as a nested checkout even without `.git`, so
      repo-walking guards stay green.
+
+## Local session-to-session `SendMessage` (`#742`)
+
+By default, Claude Code `SendMessage` calls to peer sessions (`to != "main"` and
+not a spawned subagent id) are classified as `capability-external` and denied
+in auto/bypass mode (`host-auto-ask-escalated`). To authorize directional
+messaging from the current repository to a local session rooted in
+`<receiver-repo>`, run from an **operator terminal**:
+
+```sh
+guardrail session-messages grant --to <receiver-repo>
+guardrail session-messages list
+guardrail session-messages revoke --to <receiver-repo>
+```
+
+- **Local names only:** Only `recipient_kind == "name"` targets whose
+  `~/.claude/sessions/*.json` entry resolves to an authorized `<receiver-repo>`
+  are allowed (`local-session-message-allowed`). `bridge:`, `uds:`, `did:`,
+  URLs, and unresolvable names stay `capability-external`.
+- **Audit:** Each allowed message logs sender root, receiver root, and byte
+  size in `audit.jsonl` (never message content).
+- **Risks not removed:** Prompt-injected instructions can hop from a peer
+  session (though the receiver remains guarded on every action it takes), and
+  a peer acts under its own repository's guardrail posture (`grant` warns when
+  the receiver declares looser overlay settings).

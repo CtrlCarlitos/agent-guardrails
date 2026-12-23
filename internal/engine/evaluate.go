@@ -1,7 +1,9 @@
 package engine
 
 import (
+	"fmt"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/CtrlCarlitos/agent-guardrails/internal/policy"
@@ -58,8 +60,19 @@ func autoEgressGrantHandoff(tc ToolCall, reason string) string {
 // default permission mode turns the same call back into an ask. Other planes
 // have no known in-session escape and keep the terminal sentence.
 func escalatedReason(tc ToolCall, origin string) string {
-	posture := "the host's auto/bypass permission mode would answer this ask (" + origin + ") itself; denied. "
 	claude := tc.Plane == "claude"
+	if claude && strings.TrimSpace(tc.Command) == "" {
+		mode := tc.HostPermissionMode
+		if mode == "" {
+			mode = "auto/bypass"
+		}
+		msg := "the host's " + mode + " permission mode would answer this ask (" + origin + ") itself; denied. Switch to default mode (Shift+Tab in Claude Code) so it asks the operator; if the mode won't change, the operator must relay it"
+		if tc.NativeTool == "SendMessage" {
+			msg += " (or grant: guardrail session-messages grant --to <receiver-repo>)"
+		}
+		return msg
+	}
+	posture := "the host's auto/bypass permission mode would answer this ask (" + origin + ") itself; denied. "
 	if origin == "P3.unresolved" || origin == "tokenize-failed" {
 		fix := "Unresolvable: split it into separate, literal commands (loops in a script file; no $(...) or $LASTEXITCODE). "
 		if claude {
@@ -142,6 +155,13 @@ func evaluateVerdict(tc ToolCall, pol *policy.Policy) (out policy.Verdict) {
 	case policy.CapabilityWebSearch:
 		return policy.Verdict{Decision: policy.Ask, RuleID: "capability-web-search", Reason: "web search requires operator approval"}
 	case policy.CapabilityExternal:
+		if tc.PeerMessage != nil && pol != nil && allowedSessionMessageRepo(pol.SessionMessageRepos, tc.PeerMessage.ReceiverRoot) {
+			return policy.Verdict{
+				Decision: policy.Allow,
+				RuleID:   "local-session-message-allowed",
+				Reason:   fmt.Sprintf("authorized local session message: sender=%s receiver=%s bytes=%d", tc.RepoRoot, tc.PeerMessage.ReceiverRoot, tc.PeerMessage.Bytes),
+			}
+		}
 		return policy.Verdict{Decision: policy.Ask, RuleID: "capability-external",
 			Reason: "this tool reaches outside the session (MCP server, scheduler, or publication) and its data flow cannot be verified"}
 	case policy.CapabilityDelegation:
@@ -237,4 +257,22 @@ func matchOverlayRules(tc ToolCall, pol *policy.Policy) *policy.Verdict {
 		}
 	}
 	return nil
+}
+
+func allowedSessionMessageRepo(allowed []string, receiverRoot string) bool {
+	if receiverRoot == "" {
+		return false
+	}
+	cleanTarget := filepath.Clean(receiverRoot)
+	for _, r := range allowed {
+		clean := filepath.Clean(r)
+		if runtime.GOOS == "windows" {
+			if strings.EqualFold(clean, cleanTarget) {
+				return true
+			}
+		} else if clean == cleanTarget {
+			return true
+		}
+	}
+	return false
 }

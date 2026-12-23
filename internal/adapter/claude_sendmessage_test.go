@@ -1,6 +1,8 @@
 package adapter
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -74,4 +76,61 @@ func TestParseClaudeSendMessageClassifiesByTarget(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestParseClaudeSendMessageResolvesLocalSessionAndAllowsGrantedRepo(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	senderRepo := filepath.Join(home, "sender")
+	receiverRepo := filepath.Join(home, "receiver")
+	if err := os.MkdirAll(filepath.Join(receiverRepo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sessDir := filepath.Join(home, ".claude", "sessions")
+	if err := os.MkdirAll(sessDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sessDir, "384338.json"), []byte(`{"pid":384338,"cwd":`+strconvQuote(receiverRepo)+`,"name":"agent-guardrails-5a"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	payload := `{"cwd":` + strconvQuote(senderRepo) + `,"permission_mode":"auto","hook_event_name":"PreToolUse","tool_name":"SendMessage","tool_input":{"to":"agent-guardrails-5a [384338]","recipient_kind":"name","message":"secret-body-text"}}`
+	tc, err := ParseClaude(strings.NewReader(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tc.PeerMessage == nil || tc.PeerMessage.ReceiverRoot != receiverRepo {
+		t.Fatalf("PeerMessage = %+v, want ReceiverRoot=%s", tc.PeerMessage, receiverRepo)
+	}
+
+	// Ungranted: stays capability-external -> host-auto-ask-escalated in auto mode.
+	denied := engine.Evaluate(tc, &policy.Policy{})
+	if denied.Decision != policy.Deny || denied.RuleID != "host-auto-ask-escalated" {
+		t.Fatalf("ungranted = %+v, want deny/host-auto-ask-escalated", denied)
+	}
+
+	// Granted: allowed with audit metadata (sender, receiver, bytes) and no content.
+	allowed := engine.Evaluate(tc, &policy.Policy{SessionMessageRepos: []string{receiverRepo}})
+	if allowed.Decision != policy.Allow || allowed.RuleID != "local-session-message-allowed" {
+		t.Fatalf("granted = %+v, want allow/local-session-message-allowed", allowed)
+	}
+	if !strings.Contains(allowed.Reason, receiverRepo) || strings.Contains(allowed.Reason, "secret-body-text") {
+		t.Fatalf("reason = %q, want receiverRoot without message content", allowed.Reason)
+	}
+
+	// Bridge target never resolves as local even if granted.
+	bridgePayload := `{"cwd":` + strconvQuote(senderRepo) + `,"hook_event_name":"PreToolUse","tool_name":"SendMessage","tool_input":{"to":"bridge:session_01","recipient_kind":"name","message":"hi"}}`
+	btc, err := ParseClaude(strings.NewReader(bridgePayload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if btc.PeerMessage != nil {
+		t.Fatalf("bridge target must not set PeerMessage: %+v", btc.PeerMessage)
+	}
+}
+
+func strconvQuote(s string) string {
+	return `"` + strings.ReplaceAll(strings.ReplaceAll(s, `\`, `\\`), `"`, `\"`) + `"`
 }

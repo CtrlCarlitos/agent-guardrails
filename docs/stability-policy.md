@@ -130,7 +130,7 @@ Machine-scoped, outside every repository, at `guardrail/waivers.toml` under the
 platform config directory (`internal/policy/operator.go`; layout in
 [operator-config.md](operator-config.md)). Stable: tables keyed by absolute
 repository path with `waive`, `secret_allow`, `audit_log`, `egress_allowlist`,
-`web_hosts`, `[[grant]]` entries, `[<repo>.delivery]` (`DeliveryPolicy`, #606),
+`web_hosts`, `session_message_repos` (#742), `[[grant]]` entries, `[<repo>.delivery]` (`DeliveryPolicy`, #606),
 and `[<repo>.trust]` (`TrustSnapshot` bulk Overlay snapshots, #131); the global
 `[web_hosts] global` and `[web_research] enforcement` tables; and the top-level
 `approval = "prompt" | "passkey"` key (missing means `"prompt"`; an unknown

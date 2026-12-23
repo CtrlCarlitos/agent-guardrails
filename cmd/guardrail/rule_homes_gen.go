@@ -95,6 +95,7 @@ var ruleSourceFiles = map[string][]string{
 	"fetch-invalid":                    {"internal/fetch/proxy.go"},
 	"fetch-too-large":                  {"internal/fetch/proxy.go"},
 	"host-auto-ask-escalated":          {"internal/engine/evaluate.go"},
+	"local-session-message-allowed":    {"internal/engine/evaluate.go"},
 	"operator-action":                  {"cmd/guardrail/hook.go"},
 	"operator-action-ask":              {"cmd/guardrail/approval_mode.go", "internal/adapter/guidance.go"},
 	"operator-action-broker":           {"cmd/guardrail/hook.go"},

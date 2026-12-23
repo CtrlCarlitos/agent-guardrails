@@ -83,18 +83,19 @@ func ParseClaude(r io.Reader) (engine.ToolCall, error) {
 		spec = planecontract.ToolSpec{NativeTool: p.ToolName, Tool: p.ToolName, Capability: policy.CapabilityUnknown}
 	}
 	tc := engine.ToolCall{
-		Plane:            "claude",
-		Event:            event,
-		HostAutoApproves: claudeHostAutoApproves(p.PermissionMode),
-		Tool:             spec.Tool,
-		NativeTool:       p.ToolName,
-		Capability:       spec.Capability,
-		Command:          p.ToolInput.Command,
-		SessionID:        p.SessionID,
-		CallID:           p.ToolUseID,
-		CWD:              p.CWD,
-		Arguments:        native.ToolInput,
-		Raw:              raw,
+		Plane:              "claude",
+		Event:              event,
+		HostAutoApproves:   claudeHostAutoApproves(p.PermissionMode),
+		HostPermissionMode: p.PermissionMode,
+		Tool:               spec.Tool,
+		NativeTool:         p.ToolName,
+		Capability:         spec.Capability,
+		Command:            p.ToolInput.Command,
+		SessionID:          p.SessionID,
+		CallID:             p.ToolUseID,
+		CWD:                p.CWD,
+		Arguments:          native.ToolInput,
+		Raw:                raw,
 	}
 	var input map[string]any
 	if len(native.ToolInput) != 0 {
@@ -104,6 +105,9 @@ func ParseClaude(r io.Reader) (engine.ToolCall, error) {
 	}
 	if p.ToolName == "SendMessage" {
 		tc.Capability = claudeSendMessageCapability(input)
+		if tc.Capability == policy.CapabilityExternal {
+			tc.PeerMessage = resolveLocalClaudePeerMessage(input)
+		}
 	}
 	if tc.Capability == policy.CapabilityCommand {
 		tc.InputShape = "command"
@@ -204,6 +208,97 @@ func claudeSendMessageCapability(input map[string]any) policy.Capability {
 	default:
 		return policy.CapabilityExternal
 	}
+}
+
+// resolveLocalClaudePeerMessage resolves a local Claude Code peer session
+// target (`recipient_kind == "name"`, never bridge:/uds:/did:/URLs) via
+// `~/.claude/sessions/*.json` to its repository root (#742). Returns nil if
+// the target is remote, ambiguous, or unresolvable so it stays External.
+func resolveLocalClaudePeerMessage(input map[string]any) *engine.PeerMessage {
+	to, _ := input["to"].(string)
+	kind, _ := input["recipient_kind"].(string)
+	if to == "" || kind != "name" {
+		return nil
+	}
+	lower := strings.ToLower(to)
+	if strings.HasPrefix(lower, "bridge:") || strings.HasPrefix(lower, "uds:") || strings.HasPrefix(lower, "did:") || strings.Contains(lower, "://") {
+		return nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return nil
+	}
+	sessDir := filepath.Join(home, ".claude", "sessions")
+	name, pid := splitClaudeSessionTarget(to)
+	type sessMeta struct {
+		CWD  string `json:"cwd"`
+		Name string `json:"name"`
+	}
+	readMeta := func(path string) (sessMeta, bool) {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return sessMeta{}, false
+		}
+		var m sessMeta
+		if err := json.Unmarshal(raw, &m); err != nil || m.CWD == "" || !filepath.IsAbs(m.CWD) {
+			return sessMeta{}, false
+		}
+		return m, true
+	}
+	var resolvedCWD string
+	if pid != "" {
+		m, ok := readMeta(filepath.Join(sessDir, pid+".json"))
+		if !ok || (m.Name != "" && m.Name != name) {
+			return nil
+		}
+		resolvedCWD = m.CWD
+	} else {
+		entries, err := os.ReadDir(sessDir)
+		if err != nil {
+			return nil
+		}
+		var matches []string
+		for _, entry := range entries {
+			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
+				continue
+			}
+			if m, ok := readMeta(filepath.Join(sessDir, entry.Name())); ok && m.Name == name {
+				matches = append(matches, m.CWD)
+			}
+		}
+		if len(matches) != 1 {
+			return nil
+		}
+		resolvedCWD = matches[0]
+	}
+	root := repoRoot(resolvedCWD)
+	if root == "" {
+		return nil
+	}
+	msg, _ := input["message"].(string)
+	if msg == "" {
+		msg, _ = input["content"].(string)
+	}
+	return &engine.PeerMessage{ReceiverRoot: filepath.Clean(root), Bytes: len(msg)}
+}
+
+func splitClaudeSessionTarget(to string) (name, pid string) {
+	if strings.HasSuffix(to, "]") {
+		if idx := strings.LastIndex(to, " ["); idx > 0 {
+			candidate := to[idx+2 : len(to)-1]
+			allDigits := candidate != ""
+			for i := 0; i < len(candidate); i++ {
+				if candidate[i] < '0' || candidate[i] > '9' {
+					allDigits = false
+					break
+				}
+			}
+			if allDigits {
+				return to[:idx], candidate
+			}
+		}
+	}
+	return to, ""
 }
 
 var claudePathKeys = []string{"file_path", "path", "notebook_path"}

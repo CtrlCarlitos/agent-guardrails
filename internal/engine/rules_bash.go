@@ -239,7 +239,7 @@ const (
 // that asked, and until #416 only the CLI's missing terminal check stopped a
 // session running them. `list` and `revoke` stay allowed; see
 // harmlessApprovalsQuery.
-var selfControlSubcommands = []string{"night", "setup", "plane", "operator", "recover", "web-research", "egress", "hook", "approvals", "delivery"}
+var selfControlSubcommands = []string{"night", "setup", "plane", "operator", "recover", "web-research", "egress", "hook", "approvals", "delivery", "session-messages"}
 
 // harmlessApprovalsQuery reports the `approvals` forms a session may run:
 // reading the public grant list, and revoking a grant, which only removes

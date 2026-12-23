@@ -20,13 +20,14 @@ var neverWaivable = map[string]bool{
 }
 
 type RepoGrant struct {
-	Delivery        *DeliveryPolicy `toml:"delivery,omitempty"`
-	Trust           *TrustSnapshot  `toml:"trust,omitempty"`
-	Waive           []string        `toml:"waive"`
-	SecretAllow     bool            `toml:"secret_allow"`
-	AuditLog        bool            `toml:"audit_log"`
-	EgressAllowlist []string        `toml:"egress_allowlist"`
-	WebHosts        []string        `toml:"web_hosts"`
+	Delivery            *DeliveryPolicy `toml:"delivery,omitempty"`
+	Trust               *TrustSnapshot  `toml:"trust,omitempty"`
+	Waive               []string        `toml:"waive"`
+	SecretAllow         bool            `toml:"secret_allow"`
+	AuditLog            bool            `toml:"audit_log"`
+	EgressAllowlist     []string        `toml:"egress_allowlist"`
+	WebHosts            []string        `toml:"web_hosts"`
+	SessionMessageRepos []string        `toml:"session_message_repos,omitempty"`
 	// Commands are operator-issued grants for one exact command each. A grant
 	// is a third kind of entry in a structure that already has the right
 	// ownership and the right scoping rule: this file is owner-only, and
@@ -292,6 +293,33 @@ func (o *OperatorConfig) AllowsEgress(repoRoot, entry string) bool {
 		return false
 	}
 	return slices.Contains(grant.EgressAllowlist, entry) || (grant.Trust != nil && slices.Contains(grant.Trust.EgressAllowlist, entry))
+}
+
+// SessionMessageRepos returns the repository roots that sessions in senderRoot
+// are authorized to message via local SendMessage (#742).
+func (o *OperatorConfig) SessionMessageRepos(senderRoot string) []string {
+	grant, ok := o.grant(senderRoot)
+	if !ok || len(grant.SessionMessageRepos) == 0 {
+		return nil
+	}
+	out := make([]string, len(grant.SessionMessageRepos))
+	copy(out, grant.SessionMessageRepos)
+	return out
+}
+
+// AllowsSessionMessage reports whether senderRoot is authorized to message
+// receiverRoot via local SendMessage (#742).
+func (o *OperatorConfig) AllowsSessionMessage(senderRoot, receiverRoot string) bool {
+	if o == nil || senderRoot == "" || receiverRoot == "" {
+		return false
+	}
+	want := o.GrantKey(receiverRoot)
+	for _, r := range o.SessionMessageRepos(senderRoot) {
+		if o.GrantKey(r) == want {
+			return true
+		}
+	}
+	return false
 }
 
 func (o *OperatorConfig) AllowsGlobalWebHost(host string) bool {

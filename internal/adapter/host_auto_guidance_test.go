@@ -30,9 +30,19 @@ func TestEscalatedDenyGuidanceCarriesTheHandoffWithinTheModelBound(t *testing.T)
 		// Past the bound the command is not quoted; the handoff still is.
 		{"claude", "Bash", "git worktree remove .worktrees/" + strings.Repeat("y", 80),
 			[]string{"`! <the exact command>`", "default permission mode"}},
+		// Non-shell tool (SendMessage) drops `! <command>` and names mode + Shift+Tab.
+		{"claude", "SendMessage", "",
+			[]string{"auto permission mode", "Shift+Tab", "default mode", "guardrail session-messages grant --to <receiver-repo>"}},
 	}
 	for _, c := range cases {
-		tc := engine.ToolCall{Tool: c.tool, Plane: c.plane, Command: c.cmd, CWD: "/repo", RepoRoot: "/repo", HostAutoApproves: true}
+		mode := ""
+		if c.cmd == "" {
+			mode = "auto"
+		}
+		tc := engine.ToolCall{Tool: c.tool, NativeTool: c.tool, Plane: c.plane, Command: c.cmd, CWD: "/repo", RepoRoot: "/repo", HostAutoApproves: true, HostPermissionMode: mode}
+		if c.cmd == "" {
+			tc.Capability = policy.CapabilityExternal
+		}
 		v := engine.Evaluate(tc, &policy.Policy{})
 		if v.RuleID != "host-auto-ask-escalated" {
 			t.Fatalf("%s %q: verdict %+v", c.plane, c.cmd, v)
@@ -42,6 +52,9 @@ func TestEscalatedDenyGuidanceCarriesTheHandoffWithinTheModelBound(t *testing.T)
 			if !strings.Contains(got, want) {
 				t.Errorf("%s %q: model guidance lacks %q:\n%s", c.plane, c.cmd, want, got)
 			}
+		}
+		if c.cmd == "" && strings.Contains(got, "! <the exact command>") {
+			t.Errorf("%s non-shell tool should not suggest `! <the exact command>`:\n%s", c.plane, got)
 		}
 		if strings.Contains(got, "Complete the work by other means") {
 			t.Errorf("%s: next step contradicts the handoff:\n%s", c.plane, got)

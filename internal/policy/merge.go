@@ -47,6 +47,7 @@ func Merge(base *Policy, ov *Overlay, binaryVersion string, op *OperatorConfig, 
 				m.Slots.WebHosts = append(m.Slots.WebHosts, host)
 			}
 		}
+		m.SessionMessageRepos = append(m.SessionMessageRepos, op.SessionMessageRepos(repoRoot)...)
 	}
 	for k, v := range base.Waived {
 		m.Waived[k] = v
