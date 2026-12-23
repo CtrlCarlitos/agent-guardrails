@@ -91,3 +91,29 @@ func TestWebEgressDenyReasonNamesTheExactGrant(t *testing.T) {
 		}
 	}
 }
+
+func TestEgressDenyNamesOperatorTrustWhenOverlayAlreadyRequestsHost(t *testing.T) {
+	pol := &policy.Policy{
+		RepoRoot:                 "/tmp/repo",
+		UntrustedWebHosts:        []string{"github.com"},
+		UntrustedEgressAllowlist: []string{"bastion.example.com"},
+	}
+	v := evalNet(t, "curl https://github.com/CtrlCarlitos/agent-guardrails", pol)
+	if v == nil || v.RuleID != "P6.egress" {
+		t.Fatalf("curl -> %+v, want P6.egress", v)
+	}
+	if !strings.Contains(v.Reason, "guardrail operator trust /tmp/repo") {
+		t.Errorf("curl reason %q should name guardrail operator trust", v.Reason)
+	}
+	if strings.Contains(v.Reason, "guardrail egress grant") {
+		t.Errorf("curl reason %q should not tell operator to run egress grant when overlay already requests it", v.Reason)
+	}
+
+	v2 := evalNet(t, "ssh bastion.example.com", pol)
+	if v2 == nil || v2.RuleID != "P6.egress" {
+		t.Fatalf("ssh -> %+v, want P6.egress", v2)
+	}
+	if !strings.Contains(v2.Reason, "guardrail operator trust /tmp/repo") {
+		t.Errorf("ssh reason %q should name guardrail operator trust", v2.Reason)
+	}
+}
