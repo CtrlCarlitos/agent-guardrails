@@ -7,6 +7,10 @@ explicitly in **Breaking** notes.
 ## Unreleased
 
 ### Policy & CLI
+- **Name pending `guardrail operator trust` on `P6.egress` and `guardrail fetch`, include `RuleID` and non-empty reasons on `fetch` denials, and support `fetch --help` (#747).**
+  When a repository overlay already requests a host in `web_hosts` or `egress_allowlist` that has not been trusted yet, `P6.egress` and `guardrail fetch` now point to `guardrail operator trust <repo>` instead of a duplicate `egress grant`, clarify that `guardrail fetch` is also blocked until approved/trusted, print `fetch` denial rule IDs and reasons, and document `[--ssh]` in top-level `guardrail --help`.
+
+### Policy & CLI
 - **Resolve local `uds:.../cc-socks/<pid>.sock` `SendMessage` replies against `session-messages` grants and tailor `uds:`/`bridge:` guidance (#744).**
   `resolveLocalClaudePeerMessage` now resolves local `cc-socks/<pid>.sock`
   reply addresses via `~/.claude/sessions/<pid>.json` so granted peer replies

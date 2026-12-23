@@ -60,3 +60,17 @@ func TestEgressGuidanceNamesTheOperatorOnAutoHosts(t *testing.T) {
 		}
 	}
 }
+
+func TestEgressDenyGuidanceForUntrustedOverlayHostNamesOperatorTrust(t *testing.T) {
+	v := policy.Verdict{
+		Decision: policy.Deny,
+		RuleID:   "P6.egress",
+		Reason:   "network access to a non-allowlisted host: github.com; overlay already requests web_hosts for github.com (for guardrail fetch), awaiting operator trust: guardrail operator trust /tmp/repo",
+	}
+	got := guidanceForModel(v, "Bash {}")
+	for _, want := range []string{"guardrail operator trust", "guardrail fetch", "rule ID (P6.egress)"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("guidance missing %q:\n%s", want, got)
+		}
+	}
+}

@@ -72,6 +72,9 @@ func Merge(base *Policy, ov *Overlay, binaryVersion string, op *OperatorConfig, 
 	}
 
 	cleanRoot := filepath.Clean(repoRoot)
+	if repoRoot != "" {
+		m.RepoRoot = cleanRoot
+	}
 	canonRoot, rootErr := pathutil.Canonical(cleanRoot)
 	lexicalRoot := pathutil.NormalizeLexical(cleanRoot)
 	for _, sr := range ov.SafeRoots {
@@ -109,6 +112,7 @@ func Merge(base *Policy, ov *Overlay, binaryVersion string, op *OperatorConfig, 
 			continue
 		}
 		if !op.AllowsEgress(repoRoot, entry) {
+			m.UntrustedEgressAllowlist = append(m.UntrustedEgressAllowlist, entry)
 			warns = append(warns, "guardrail: repo requested egress_allowlist entry "+entry+
 				", which is NOT authorized in "+OperatorConfigPath()+trustHint()+" — DROPPED")
 			continue
@@ -116,7 +120,11 @@ func Merge(base *Policy, ov *Overlay, binaryVersion string, op *OperatorConfig, 
 		m.Slots.EgressAllowlist = append(m.Slots.EgressAllowlist, entry)
 	}
 	for _, host := range ov.WebHosts {
-		if err := ValidateWebHost(host); err != nil || !op.AllowsWebHost(repoRoot, host) {
+		err := ValidateWebHost(host)
+		if err == nil && !op.AllowsWebHost(repoRoot, host) {
+			m.UntrustedWebHosts = append(m.UntrustedWebHosts, host)
+		}
+		if err != nil || !op.AllowsWebHost(repoRoot, host) {
 			warns = append(warns, "guardrail: repo requested web_hosts entry "+host+
 				", which is NOT authorized in "+OperatorConfigPath()+trustHint()+" — DROPPED")
 			continue
