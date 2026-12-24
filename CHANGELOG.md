@@ -13,6 +13,12 @@ explicitly in **Breaking** notes.
   `pwsh` (`-Command`), preserving base-policy verdicts across wrapper boundaries.
 
 ### Policy & CLI
+- **Support `--scope global --ssh` for `guardrail egress grant|revoke` (#751).**
+  `guardrail egress grant|revoke --scope global --host ... --ssh` now
+  writes and revokes `[egress_allowlist] global` in `waivers.toml`, merges
+  those hosts into `Policy.Slots.EgressAllowlist` across repositories, and
+  handles global `egress-host-grant` approvals and `OperatorActionSatisfied`.
+
 - **Name pending `guardrail operator trust` on `P6.egress` and `guardrail fetch`, include `RuleID` and non-empty reasons on `fetch` denials, and support `fetch --help` (#747).**
   When a repository overlay already requests a host in `web_hosts` or `egress_allowlist` that has not been trusted yet, `P6.egress` and `guardrail fetch` now point to `guardrail operator trust <repo>` instead of a duplicate `egress grant`, clarify that `guardrail fetch` is also blocked until approved/trusted, print `fetch` denial rule IDs and reasons, and document `[--ssh]` in top-level `guardrail --help`.
 

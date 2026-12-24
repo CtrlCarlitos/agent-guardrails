@@ -39,6 +39,7 @@ type RepoGrant struct {
 // Grants are keyed by absolute repo path and never transfer between repos.
 type OperatorConfig struct {
 	GlobalWebHosts         []string
+	GlobalEgressAllowlist  []string
 	WebResearchEnforcement string // empty is legacy/strict; only explicit "off" relaxes native research
 	// Approval is the top-level `approval` key: how operator actions are
 	// approved (ADR-0033). Empty means the default, ApprovalPrompt. Only
@@ -67,7 +68,7 @@ func (o *OperatorConfig) ApprovalMode() string {
 
 // operatorTopLevelKeys are the Operator config keys that are not repository
 // tables.
-var operatorTopLevelKeys = map[string]bool{"web_hosts": true, "web_research": true, "approval": true}
+var operatorTopLevelKeys = map[string]bool{"web_hosts": true, "egress_allowlist": true, "web_research": true, "approval": true}
 
 func OperatorConfigPath() string {
 	path, _ := operatorConfigPath(runtime.GOOS)
@@ -132,6 +133,9 @@ func LoadOperatorConfig() (*OperatorConfig, error) {
 		WebHosts struct {
 			Global []string `toml:"global"`
 		} `toml:"web_hosts"`
+		EgressAllowlist struct {
+			Global []string `toml:"global"`
+		} `toml:"egress_allowlist"`
 	}
 	if err := toml.Unmarshal(raw, &global); err != nil {
 		return emptyOperatorConfig(), fmt.Errorf("parsing operator config %s: %w", path, err)
@@ -147,6 +151,11 @@ func LoadOperatorConfig() (*OperatorConfig, error) {
 		return emptyOperatorConfig(), fmt.Errorf("invalid web_research.enforcement; want on or off")
 	}
 	for _, host := range global.WebHosts.Global {
+		if err := ValidateWebHost(host); err != nil {
+			return emptyOperatorConfig(), err
+		}
+	}
+	for _, host := range global.EgressAllowlist.Global {
 		if err := ValidateWebHost(host); err != nil {
 			return emptyOperatorConfig(), err
 		}
@@ -198,7 +207,7 @@ func LoadOperatorConfig() (*OperatorConfig, error) {
 		rawPaths[key] = repo
 		normalized[cleaned] = grant
 	}
-	return &OperatorConfig{GlobalWebHosts: global.WebHosts.Global, WebResearchEnforcement: global.WebResearch.Enforcement, Approval: approval, Repos: normalized}, nil
+	return &OperatorConfig{GlobalWebHosts: global.WebHosts.Global, GlobalEgressAllowlist: global.EgressAllowlist.Global, WebResearchEnforcement: global.WebResearch.Enforcement, Approval: approval, Repos: normalized}, nil
 }
 
 func (o *OperatorConfig) grant(repoRoot string) (RepoGrant, bool) {

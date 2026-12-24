@@ -47,6 +47,11 @@ func Merge(base *Policy, ov *Overlay, binaryVersion string, op *OperatorConfig, 
 				m.Slots.WebHosts = append(m.Slots.WebHosts, host)
 			}
 		}
+		for _, entry := range op.GlobalEgressAllowlist {
+			if entry != "*" && entry != "**" {
+				m.Slots.EgressAllowlist = append(m.Slots.EgressAllowlist, entry)
+			}
+		}
 		m.SessionMessageRepos = append(m.SessionMessageRepos, op.SessionMessageRepos(repoRoot)...)
 	}
 	for k, v := range base.Waived {
