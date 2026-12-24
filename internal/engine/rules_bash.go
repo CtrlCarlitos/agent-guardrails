@@ -148,7 +148,7 @@ func checkBashAnalysis(tc ToolCall, pol *policy.Policy, analysis *bashAnalysis) 
 				simpleWorst = v
 			}
 		}
-		if unresolvedPolicyPosition(s) {
+		if !(tc.PowerShellCommand() && isStandalonePSEnvVarRead(s)) && unresolvedPolicyPosition(s) {
 			takeSimple(&policy.Verdict{Decision: policy.Ask, RuleID: "P3.unresolved",
 				Reason: unresolvedReason(s)})
 		}
@@ -175,7 +175,7 @@ func checkBashAnalysis(tc ToolCall, pol *policy.Policy, analysis *bashAnalysis) 
 		takeSimple(checkGoToolchain(s))
 		takeSimple(checkRgPreprocessor(s))
 		takeSimple(checkCredentialedCLI(s))
-		takeSimple(checkCredentialPrint(s))
+		takeSimple(checkCredentialPrintForShell(s, tc.PowerShellCommand()))
 		if head(s.Argv) != "find" {
 			takeSimple(checkAskTierWithFindFSExemption(s, tc, pol, findFSExemption))
 		}
@@ -823,6 +823,9 @@ func unresolvedPolicyPosition(s Simple) bool {
 		}
 	}
 	if unresolved[0] {
+		if s.shellState.powerShell && isStandalonePSEnvVarRead(s) {
+			return false
+		}
 		return true
 	}
 	for index := range s.Redirects {
@@ -870,6 +873,30 @@ func unresolvedPolicyPosition(s Simple) bool {
 		return !cwdIndependentBuiltin(s)
 	}
 	return false
+}
+
+// isStandalonePSEnvVarRead reports a bare PowerShell `$env:NAME` expression
+// with no other arguments or redirects (#746). Secret-named variables are still
+// gated by P4.credential-print.
+func isStandalonePSEnvVarRead(s Simple) bool {
+	if !s.plainCall || len(s.Argv) != 1 || len(s.Redirects) != 0 || len(s.ReadRedirects) != 0 {
+		return false
+	}
+	tok := s.Argv[0]
+	if len(tok) <= 5 || !strings.EqualFold(tok[:5], "$env:") {
+		return false
+	}
+	name := tok[5:]
+	if !(name[0] >= 'a' && name[0] <= 'z' || name[0] >= 'A' && name[0] <= 'Z' || name[0] == '_') {
+		return false
+	}
+	for i := 1; i < len(name); i++ {
+		c := name[i]
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_') {
+			return false
+		}
+	}
+	return true
 }
 
 // printsOnlyToSession reports a literal `echo`, or `printf` with a literal

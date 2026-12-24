@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -322,5 +323,18 @@ func TestParseOpencodePathlessMutationStillFailsClosed(t *testing.T) {
 	}
 	if tc.Capability != policy.CapabilityMutation || len(tc.Paths) != 0 {
 		t.Fatalf("mutation without target = %+v paths=%v, want fail-closed projection", tc, tc.Paths)
+	}
+}
+
+func TestWindowsOpencodeBashSetsShellPowerShell(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows-only OpenCode pwsh shell check")
+	}
+	tc, err := ParseOpencode(strings.NewReader(`{"session_id":"s1","event":"pre","tool":"bash","cwd":"/repo","arguments":{"command":"$env:GIT_CONFIG_COUNT"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tc.Shell != engine.ShellPowerShell {
+		t.Fatalf("Shell = %q, want %q", tc.Shell, engine.ShellPowerShell)
 	}
 }

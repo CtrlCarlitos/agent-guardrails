@@ -6,6 +6,14 @@ explicitly in **Breaking** notes.
 
 ## Unreleased
 
+### Engine & Adapter
+- **Use PowerShell remediation in `P4.credential-print`, set `ShellPowerShell` for OpenCode `bash` on Windows, and allow standalone `$env:NAME` reads (#746).**
+  `checkCredentialPrintForShell` now suggests `$env:HOME` instead of `printenv HOME`
+  when `powerShell` is true, `ParseOpencode` sets `tc.Shell = engine.ShellPowerShell`
+  for `bash` calls on Windows, and `unresolvedPolicyPosition` allows a bare
+  `$env:NAME` variable read in PowerShell so non-secret reads run without
+  asking `P3.unresolved` while secret-named variables still trigger `P4.credential-print`.
+
 ### Adapter
 - **Include the rule ID and `guardrail explain` / `guardrail report` hint in `ask` guidance (#749).**
   `Guidance` for `policy.Ask` now appends `Rule ID (<id>). Details: \`guardrail explain\` or \`guardrail report\`.` so agents and operators see both the triggered rule ID and the inspection/reporting commands without reading `audit.jsonl` directly.
