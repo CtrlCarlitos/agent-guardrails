@@ -6,6 +6,10 @@ explicitly in **Breaking** notes.
 
 ## Unreleased
 
+### Adapter
+- **Include the rule ID and `guardrail explain` / `guardrail report` hint in `ask` guidance (#749).**
+  `Guidance` for `policy.Ask` now appends `Rule ID (<id>). Details: \`guardrail explain\` or \`guardrail report\`.` so agents and operators see both the triggered rule ID and the inspection/reporting commands without reading `audit.jsonl` directly.
+
 ### Engine
 - **Exempt standalone `git init` scratch repositories under temp roots from `P2.git-worktree-remove` (#750).**
   `containsGitWorktree` now skips `.git` directories inside `systemTempRoots()`

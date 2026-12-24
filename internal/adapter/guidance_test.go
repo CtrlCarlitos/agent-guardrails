@@ -22,6 +22,18 @@ func TestGuidanceAskRequiresAuthorizationForExactAction(t *testing.T) {
 	}
 }
 
+func TestGuidanceAskIncludesRuleIDAndExplainReportCommands(t *testing.T) {
+	for _, ruleID := range []string{"P3.unresolved", "P1.rm-rf", "unknown-native-tool"} {
+		v := policy.Verdict{Decision: policy.Ask, RuleID: ruleID, Reason: "needs review"}
+		got := Guidance(v, `bash {"command":"x"}`)
+		for _, want := range []string{ruleID, "guardrail explain", "guardrail report"} {
+			if !strings.Contains(got, want) {
+				t.Fatalf("Guidance(%s) = %q, missing %q", ruleID, got, want)
+			}
+		}
+	}
+}
+
 func TestGuidanceDenyIsActionablePerRule(t *testing.T) {
 	cases := []struct {
 		ruleID string
