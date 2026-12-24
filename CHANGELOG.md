@@ -6,6 +6,12 @@ explicitly in **Breaking** notes.
 
 ## Unreleased
 
+### Engine
+- **Unwrap `wsl` and `powershell`/`pwsh` `-Command` invocations in command analysis (#752).**
+  `runnerInner` and `stripAndUnwrap` now recursively analyze the inner
+  command behind `wsl` (`--`, `-e`/`--exec`, or positional) and `powershell` /
+  `pwsh` (`-Command`), preserving base-policy verdicts across wrapper boundaries.
+
 ### Policy & CLI
 - **Support `--scope global --ssh` for `guardrail egress grant|revoke` (#751).**
   `guardrail egress grant|revoke --scope global --host ... --ssh` now
