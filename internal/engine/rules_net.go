@@ -179,16 +179,30 @@ func checkEgress(s Simple, pol *policy.Policy) *policy.Verdict {
 		reason := "network access to a non-allowlisted host: " + host
 		// A web client asking for a web host is the case #125 measured: name
 		// the exact grant, because an agent handed a placeholder or nothing
-		// stops trying. ssh, scp and friends get no grant: a web-host grant
-		// authorizes `guardrail fetch`, which cannot stand in for them.
-		if fetchTools[command] && policy.ValidateWebHost(host) == nil {
+		// stops trying. When the repo overlay already requests the host, name
+		// the missing operator trust command instead of sending the operator
+		// to a duplicate grant (#747).
+		switch {
+		case hostAllowed(host, pol.UntrustedEgressAllowlist):
+			reason += overlayTrustHint("egress_allowlist", host, pol.RepoRoot)
+		case fetchTools[command] && hostAllowed(host, pol.UntrustedWebHosts):
+			reason += overlayTrustHint("web_hosts", host, pol.RepoRoot) + " (for guardrail fetch)"
+		case fetchTools[command] && policy.ValidateWebHost(host) == nil:
 			reason += "; grant: " + policy.WebHostGrantCommand(host)
-		} else if !fetchTools[command] && policy.ValidateWebHost(host) == nil {
+		case !fetchTools[command] && policy.ValidateWebHost(host) == nil:
 			reason += "; grant: " + policy.EgressHostGrantCommand(host)
 		}
 		return &policy.Verdict{Decision: policy.Deny, RuleID: "P6.egress", Reason: reason}
 	}
 	return nil
+}
+
+func overlayTrustHint(slot, host, repoRoot string) string {
+	cmd := "guardrail operator trust"
+	if repoRoot != "" {
+		cmd += " " + repoRoot
+	}
+	return "; overlay already requests " + slot + " for " + host + ", awaiting operator trust: " + cmd
 }
 
 // NormalizeWebFetchURL extracts the only persistent authorization value from a

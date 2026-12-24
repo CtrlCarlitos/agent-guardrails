@@ -25,6 +25,14 @@ type allowanceJournal struct {
 }
 
 func applyGlobalWebHost(host string, grant bool) error {
+	return applyGlobalSlotHost("web_hosts", host, grant)
+}
+
+func applyGlobalEgressHost(host string, grant bool) error {
+	return applyGlobalSlotHost("egress_allowlist", host, grant)
+}
+
+func applyGlobalSlotHost(slot, host string, grant bool) error {
 	dir, err := allowanceJournalDir()
 	if err != nil {
 		return err
@@ -44,7 +52,11 @@ func applyGlobalWebHost(host string, grant bool) error {
 	if err != nil {
 		return err
 	}
-	op.GlobalWebHosts = updateHost(op.GlobalWebHosts, host, grant)
+	if slot == "egress_allowlist" {
+		op.GlobalEgressAllowlist = updateHost(op.GlobalEgressAllowlist, host, grant)
+	} else {
+		op.GlobalWebHosts = updateHost(op.GlobalWebHosts, host, grant)
+	}
 	raw, err := operatorConfigContent(op)
 	if err != nil {
 		return err
