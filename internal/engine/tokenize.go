@@ -3312,6 +3312,15 @@ loop:
 		}
 		result = append(result, inheritStdoutFate(inner, s.stdoutFate, false)...)
 	}
+	if source, ok := psShellCommand(argv); ok {
+		innerState := invalidateExpansionFacts(s.shellState)
+		innerState.powerShell = true
+		inner, err := normalizeShellDashC(source, innerState, s.pipelines, ctx)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, inheritStdoutFate(inner, s.stdoutFate, false)...)
+	}
 	remoteSources, err := sshCommandSources(argv)
 	if err != nil {
 		return nil, err
@@ -4023,8 +4032,89 @@ func runnerInner(argv []string) ([]string, error) {
 			return nil, fmt.Errorf("busybox: cannot determine applet from %q; failing closed", argv[1])
 		}
 		return argv[1:], nil
+	case "wsl":
+		return wslInner(argv)
 	}
 	return nil, nil
+}
+
+func wslInner(argv []string) ([]string, error) {
+	for i := 1; i < len(argv); {
+		arg := argv[i]
+		if arg == "--" {
+			if i+1 < len(argv) {
+				return argv[i+1:], nil
+			}
+			return nil, nil
+		}
+		if !strings.HasPrefix(arg, "-") {
+			return argv[i:], nil
+		}
+		switch arg {
+		case "-e", "--exec":
+			if i+1 < len(argv) {
+				return argv[i+1:], nil
+			}
+			return nil, nil
+		case "-d", "--distribution", "-u", "--user", "--cd", "--shell-type":
+			if i+1 >= len(argv) {
+				return nil, fmt.Errorf("wsl: option %q requires a value; failing closed", arg)
+			}
+			i += 2
+		case "-l", "--list", "-v", "--verbose", "-q", "--quiet", "--all", "--running", "--online", "--system", "--no-launch", "--raw", "-h", "--help", "--version":
+			i++
+		default:
+			if strings.HasPrefix(arg, "--distribution=") || strings.HasPrefix(arg, "--user=") || strings.HasPrefix(arg, "--cd=") || strings.HasPrefix(arg, "--shell-type=") {
+				i++
+				continue
+			}
+			return nil, fmt.Errorf("wsl: unrecognized option %q; failing closed", arg)
+		}
+	}
+	return nil, nil
+}
+
+func psShellCommand(argv []string) (string, bool) {
+	cmd := head(argv)
+	if cmd != "powershell" && cmd != "pwsh" {
+		return "", false
+	}
+	for i := 1; i < len(argv); {
+		arg := argv[i]
+		if !strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "/") {
+			return strings.Join(argv[i:], " "), true
+		}
+		lower := strings.ToLower(strings.TrimLeft(arg, "-/"))
+		if lower == "" {
+			return "", false
+		}
+		if len(lower) >= 1 && strings.HasPrefix("command", lower) {
+			if i+1 < len(argv) {
+				return strings.Join(argv[i+1:], " "), true
+			}
+			return "", false
+		}
+		switch {
+		case strings.HasPrefix("noprofile", lower) && len(lower) >= 3,
+			strings.HasPrefix("noninteractive", lower) && len(lower) >= 4,
+			strings.HasPrefix("nologo", lower) && len(lower) >= 4,
+			lower == "sta", lower == "mta",
+			strings.HasPrefix("noexit", lower) && len(lower) >= 4:
+			i++
+		case strings.HasPrefix("executionpolicy", lower) && len(lower) >= 2,
+			strings.HasPrefix("windowstyle", lower) && len(lower) >= 2,
+			strings.HasPrefix("workingdirectory", lower) && len(lower) >= 2,
+			strings.HasPrefix("inputformat", lower) && len(lower) >= 2,
+			strings.HasPrefix("outputformat", lower) && len(lower) >= 2,
+			strings.HasPrefix("settingsfile", lower) && len(lower) >= 2,
+			strings.HasPrefix("configurationname", lower) && len(lower) >= 4,
+			strings.HasPrefix("version", lower) && len(lower) >= 2:
+			i += 2
+		default:
+			return "", false
+		}
+	}
+	return "", false
 }
 
 // remapStringProvenance is remapProvenance for per-argument values: the operand

@@ -67,3 +67,37 @@ func TestSSHDenyGuidanceNamesSSHGrantInsteadOfFetch(t *testing.T) {
 		t.Fatalf("ssh deny guidance %q should name --ssh grant and git-over-SSH exemption", got)
 	}
 }
+
+func TestFetchHelpExitsZero(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := run([]string{"fetch", "--help"}, strings.NewReader(""), &out, &errb); code != 0 {
+		t.Fatalf("fetch --help exit=%d stderr=%q", code, errb.String())
+	}
+	if !strings.Contains(out.String(), "guardrail fetch <url>") {
+		t.Fatalf("fetch --help stdout = %q, want usage", out.String())
+	}
+}
+
+func TestFetchRefusalIncludesRuleID(t *testing.T) {
+	testenv.SetState(t, t.TempDir())
+	testenv.SetConfig(t, t.TempDir())
+	t.Setenv("GUARDRAIL_CONFIG", "")
+	t.Chdir(t.TempDir())
+	var out, errb bytes.Buffer
+	if code := run([]string{"fetch", "https://starship.rs/presets/"}, strings.NewReader(""), &out, &errb); code != 1 {
+		t.Fatalf("exit=%d stderr=%q", code, errb.String())
+	}
+	if !strings.Contains(errb.String(), "fetch-host") {
+		t.Fatalf("stderr %q does not include RuleID fetch-host", errb.String())
+	}
+}
+
+func TestUsageMentionsSSHEgressOption(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := run([]string{"--help"}, strings.NewReader(""), &out, &errb); code != 0 {
+		t.Fatalf("--help exit=%d", code)
+	}
+	if !strings.Contains(out.String(), "[--ssh]") || !strings.Contains(out.String(), "egress_allowlist") {
+		t.Fatalf("top-level usage missing [--ssh] / egress_allowlist:\n%s", out.String())
+	}
+}
