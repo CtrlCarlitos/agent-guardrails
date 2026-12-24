@@ -23,7 +23,7 @@ func init() {
 func executeWebHostApproval(r approval.Request) error {
 	isEgress := r.Action == "egress-host-grant" || r.Action == "egress-host-revoke"
 	isWeb := r.Action == "web-host-grant" || r.Action == "web-host-revoke"
-	if (!isWeb && !isEgress) || !filepath.IsAbs(r.RepoRoot) || (r.Scope != approval.RepoScope && r.Scope != approval.GlobalScope) || (isEgress && r.Scope != approval.RepoScope) {
+	if (!isWeb && !isEgress) || !filepath.IsAbs(r.RepoRoot) || (r.Scope != approval.RepoScope && r.Scope != approval.GlobalScope) {
 		return fmt.Errorf("invalid approved web-host action")
 	}
 	var hosts []string
@@ -47,7 +47,11 @@ func executeWebHostApproval(r approval.Request) error {
 	repo := filepath.Clean(r.RepoRoot)
 	var apply func(host string, grant bool) error
 	if r.Scope == approval.GlobalScope {
-		apply = func(host string, grant bool) error { return applyGlobalWebHost(host, grant) }
+		if isEgress {
+			apply = func(host string, grant bool) error { return applyGlobalEgressHost(host, grant) }
+		} else {
+			apply = func(host string, grant bool) error { return applyGlobalWebHost(host, grant) }
+		}
 	} else {
 		if err := os.MkdirAll(repo, 0o755); err != nil {
 			return err
@@ -109,6 +113,9 @@ func writeOperatorConfig(op *policy.OperatorConfig) error {
 
 func operatorConfigContent(op *policy.OperatorConfig) ([]byte, error) {
 	raw := map[string]any{"web_hosts": map[string]any{"global": op.GlobalWebHosts}}
+	if len(op.GlobalEgressAllowlist) > 0 {
+		raw["egress_allowlist"] = map[string]any{"global": op.GlobalEgressAllowlist}
+	}
 	// Every rewrite keeps the operator's approval mode (ADR-0033): grant
 	// consumption rewrites this file from a hook, and dropping the key would
 	// silently turn a passkey operator into a prompt one.

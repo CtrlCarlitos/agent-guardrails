@@ -13,6 +13,40 @@ explicitly in **Breaking** notes.
   Code Mode JavaScript execution bypasses per-call Guardrail mediation so the
   agent should call the underlying tools directly.
 
+### Engine & Adapter
+- **Use PowerShell remediation in `P4.credential-print`, set `ShellPowerShell` for OpenCode `bash` on Windows, and allow standalone `$env:NAME` reads (#746).**
+  `checkCredentialPrintForShell` now suggests `$env:HOME` instead of `printenv HOME`
+  when `powerShell` is true, `ParseOpencode` sets `tc.Shell = engine.ShellPowerShell`
+  for `bash` calls on Windows, and `unresolvedPolicyPosition` allows a bare
+  `$env:NAME` variable read in PowerShell so non-secret reads run without
+  asking `P3.unresolved` while secret-named variables still trigger `P4.credential-print`.
+
+### Adapter
+- **Include the rule ID and `guardrail explain` / `guardrail report` hint in `ask` guidance (#749).**
+  `Guidance` for `policy.Ask` now appends `Rule ID (<id>). Details: \`guardrail explain\` or \`guardrail report\`.` so agents and operators see both the triggered rule ID and the inspection/reporting commands without reading `audit.jsonl` directly.
+
+### Engine
+- **Exempt standalone `git init` scratch repositories under temp roots from `P2.git-worktree-remove` (#750).**
+  `containsGitWorktree` now skips `.git` directories inside `systemTempRoots()`
+  that belong to a standalone `git init` repository with no `[remote ...]`
+  section, no `commondir`, and `!sameRepository`, while continuing to gate
+  linked worktrees, same-repository targets, and clones with remotes.
+
+- **Unwrap `wsl` and `powershell`/`pwsh` `-Command` invocations in command analysis (#752).**
+  `runnerInner` and `stripAndUnwrap` now recursively analyze the inner
+  command behind `wsl` (`--`, `-e`/`--exec`, or positional) and `powershell` /
+  `pwsh` (`-Command`), preserving base-policy verdicts across wrapper boundaries.
+
+### Policy & CLI
+- **Support `--scope global --ssh` for `guardrail egress grant|revoke` (#751).**
+  `guardrail egress grant|revoke --scope global --host ... --ssh` now
+  writes and revokes `[egress_allowlist] global` in `waivers.toml`, merges
+  those hosts into `Policy.Slots.EgressAllowlist` across repositories, and
+  handles global `egress-host-grant` approvals and `OperatorActionSatisfied`.
+
+- **Name pending `guardrail operator trust` on `P6.egress` and `guardrail fetch`, include `RuleID` and non-empty reasons on `fetch` denials, and support `fetch --help` (#747).**
+  When a repository overlay already requests a host in `web_hosts` or `egress_allowlist` that has not been trusted yet, `P6.egress` and `guardrail fetch` now point to `guardrail operator trust <repo>` instead of a duplicate `egress grant`, clarify that `guardrail fetch` is also blocked until approved/trusted, print `fetch` denial rule IDs and reasons, and document `[--ssh]` in top-level `guardrail --help`.
+
 ### Policy & CLI
 - **Resolve local `uds:.../cc-socks/<pid>.sock` `SendMessage` replies against `session-messages` grants and tailor `uds:`/`bridge:` guidance (#744).**
   `resolveLocalClaudePeerMessage` now resolves local `cc-socks/<pid>.sock`

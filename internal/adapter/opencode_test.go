@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -337,5 +338,18 @@ func TestParseOpencodeExecuteIsContractedAsDenyCapability(t *testing.T) {
 	v := engine.Evaluate(tc, &policy.Policy{})
 	if v.Decision != policy.Deny || v.RuleID != "capability-deny" || !strings.Contains(v.Reason, "Code Mode") {
 		t.Fatalf("Evaluate(execute) = %+v, want deny/capability-deny mentioning Code Mode", v)
+	}
+}
+
+func TestWindowsOpencodeBashSetsShellPowerShell(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows-only OpenCode pwsh shell check")
+	}
+	tc, err := ParseOpencode(strings.NewReader(`{"session_id":"s1","event":"pre","tool":"bash","cwd":"/repo","arguments":{"command":"$env:GIT_CONFIG_COUNT"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tc.Shell != engine.ShellPowerShell {
+		t.Fatalf("Shell = %q, want %q", tc.Shell, engine.ShellPowerShell)
 	}
 }

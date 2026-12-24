@@ -335,7 +335,11 @@ func OperatorActionSatisfied(a Action, pol *policy.Policy, op *policy.OperatorCo
 		if op == nil {
 			return "", false
 		}
-		allowed = op.GlobalWebHosts
+		if a.Name == "egress-host-grant" {
+			allowed = op.GlobalEgressAllowlist
+		} else {
+			allowed = op.GlobalWebHosts
+		}
 	default:
 		return "", false
 	}

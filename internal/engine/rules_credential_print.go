@@ -27,12 +27,19 @@ import (
 const credentialPrintRule = "P4.credential-print"
 
 func checkCredentialPrint(s Simple) *policy.Verdict {
+	return checkCredentialPrintForShell(s, s.shellState.powerShell)
+}
+
+func checkCredentialPrintForShell(s Simple, powerShell bool) *policy.Verdict {
 	what, kind := credentialExposure(s)
 	if kind == exposureNone || s.stdoutFate == stdoutContained && !writesOutputFile(s) {
 		return nil
 	}
 	switch kind {
 	case exposureEnvironment:
+		if powerShell {
+			return ask(credentialPrintRule, what+" prints environment variables, secrets included, into the session, and everything a command prints is sent to the model provider. Read the one non-secret variable you need ($env:HOME), or pass a secret to the program that needs it without printing it.")
+		}
 		return ask(credentialPrintRule, what+" prints environment variables, secrets included, into the session, and everything a command prints is sent to the model provider. Read the one non-secret variable you need (printenv HOME), or hand a secret to the program that needs it without printing it: NAME=\"$NAME\" program.")
 	case exposureVariable:
 		return ask(credentialPrintRule, what+" prints a secret-looking variable into the session, and everything a command prints is sent to the model provider. Pass it to the program that needs it as an argument or environment value instead (program --token \"$NAME\"), or pipe it into a --password-stdin login.")

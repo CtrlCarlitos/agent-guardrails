@@ -286,3 +286,16 @@ func TestCredentialPrintReasonSaysHowToPassTheValue(t *testing.T) {
 		}
 	}
 }
+
+func TestCredentialPrintPowerShellEnvironmentRemediation(t *testing.T) {
+	v := evalCredentialPrint(t, "PowerShell", "Get-ChildItem Env:")
+	if v.RuleID != credentialPrintRule {
+		t.Fatalf("got %+v, want %s", v, credentialPrintRule)
+	}
+	if !strings.Contains(v.Reason, "$env:HOME") {
+		t.Errorf("PowerShell reason %q should suggest $env:HOME", v.Reason)
+	}
+	if strings.Contains(v.Reason, "printenv") {
+		t.Errorf("PowerShell reason %q must not suggest printenv", v.Reason)
+	}
+}

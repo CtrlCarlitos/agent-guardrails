@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"runtime"
 	"time"
 
 	"github.com/CtrlCarlitos/agent-guardrails/internal/engine"
@@ -76,6 +77,9 @@ func ParseOpencode(r io.Reader) (engine.ToolCall, error) {
 	}
 	if tc.Capability == policy.CapabilityCommand {
 		tc.InputShape = "command"
+	}
+	if tc.IsBash() && runtime.GOOS == "windows" {
+		tc.Shell = engine.ShellPowerShell
 	}
 	if tc.Capability == policy.CapabilityReadDiscovery || tc.Capability == policy.CapabilityMutation {
 		tc.InputShape = "path"

@@ -95,3 +95,47 @@ func TestAllowedHostSupportsWildcardLocalhost(t *testing.T) {
 		t.Fatal("example.com should not match *.localhost")
 	}
 }
+
+func TestFetchDenialsHaveNonEmptyReason(t *testing.T) {
+	_, inv, _ := Fetch(context.Background(), "ftp://example.com", &policy.Policy{})
+	if inv.RuleID != "fetch-invalid" || inv.Reason == "" {
+		t.Errorf("fetch-invalid = %+v, want non-empty Reason", inv)
+	}
+
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Write([]byte("x"))
+	}))
+	defer s.Close()
+	_, ct, _ := Fetch(context.Background(), s.URL, &policy.Policy{})
+	if ct.RuleID != "fetch-content-type" || ct.Reason == "" {
+		t.Errorf("fetch-content-type = %+v, want non-empty Reason", ct)
+	}
+
+	s2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		w.Write([]byte(strings.Repeat("x", maxBody+1)))
+	}))
+	defer s2.Close()
+	_, big, _ := Fetch(context.Background(), s2.URL, &policy.Policy{})
+	if big.RuleID != "fetch-too-large" || big.Reason == "" {
+		t.Errorf("fetch-too-large = %+v, want non-empty Reason", big)
+	}
+}
+
+func TestFetchUntrustedOverlayHostNamesOperatorTrust(t *testing.T) {
+	pol := &policy.Policy{
+		RepoRoot:          "/tmp/repo",
+		UntrustedWebHosts: []string{"github.com"},
+	}
+	_, v, err := Fetch(context.Background(), "https://github.com/CtrlCarlitos/agent-guardrails", pol)
+	if err != nil || v.Decision != policy.Ask || v.RuleID != "fetch-host" {
+		t.Fatalf("Fetch = %+v, %v", v, err)
+	}
+	if !strings.Contains(v.Reason, "guardrail operator trust /tmp/repo") {
+		t.Errorf("Reason %q should name guardrail operator trust", v.Reason)
+	}
+	if strings.Contains(v.Reason, "guardrail egress grant") {
+		t.Errorf("Reason %q should not tell operator to run egress grant when overlay already requests it", v.Reason)
+	}
+}

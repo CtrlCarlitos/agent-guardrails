@@ -469,6 +469,19 @@ func TestMergeIncludesOperatorGlobalWebHosts(t *testing.T) {
 	}
 }
 
+func TestMergeIncludesOperatorGlobalEgressAllowlist(t *testing.T) {
+	base := &Policy{Slots: Slots{EgressAllowlist: []string{"base.example.com"}}, Waived: map[string]bool{}}
+	op := &OperatorConfig{GlobalEgressAllowlist: []string{"github.com"}}
+
+	m, warns, err := Merge(base, nil, "1.0.0", op, operatorRepo("repo"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(m.Slots.EgressAllowlist, []string{"base.example.com", "github.com"}) || len(warns) != 0 {
+		t.Fatalf("merged egress allowlist = %v, warnings = %v", m.Slots.EgressAllowlist, warns)
+	}
+}
+
 func TestMergeEgressCannotBeAuthorizedByOtherGrants(t *testing.T) {
 	configHome := t.TempDir()
 	testenv.SetConfig(t, configHome)
