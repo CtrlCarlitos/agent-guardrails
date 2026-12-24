@@ -91,6 +91,7 @@ func TestOpenCodeAndAntigravityInventoriesClassifyCapabilityBoundary(t *testing.
 			"skill": policy.CapabilitySafeControl, "todowrite": policy.CapabilitySafeControl,
 			"webfetch": policy.CapabilityWebFetch, "websearch": policy.CapabilityWebSearch,
 			"question": policy.CapabilitySafeControl, "task": policy.CapabilityDelegation,
+			"execute": policy.CapabilityDeny,
 		}},
 		{"antigravity", map[string]policy.Capability{
 			"run_command": policy.CapabilityCommand, "view_file": policy.CapabilityReadDiscovery,

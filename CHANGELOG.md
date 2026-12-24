@@ -6,6 +6,13 @@ explicitly in **Breaking** notes.
 
 ## Unreleased
 
+### Plane Contract & Engine
+- **Contract OpenCode's Code Mode `execute` tool under `CapabilityDeny` (#748).**
+  `opencodeTools` now classifies `execute` as `policy.CapabilityDeny` instead
+  of falling through to `unknown-native-tool`, and `Evaluate` explains that
+  Code Mode JavaScript execution bypasses per-call Guardrail mediation so the
+  agent should call the underlying tools directly.
+
 ### Engine & Adapter
 - **Use PowerShell remediation in `P4.credential-print`, set `ShellPowerShell` for OpenCode `bash` on Windows, and allow standalone `$env:NAME` reads (#746).**
   `checkCredentialPrintForShell` now suggests `$env:HOME` instead of `printenv HOME`

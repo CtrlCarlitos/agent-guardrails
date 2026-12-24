@@ -158,6 +158,13 @@ func evaluateVerdict(tc ToolCall, pol *policy.Policy) (out policy.Verdict) {
 				Reason:   "a generic MCP invoker cannot be re-dispatched safely until the registry can classify the target tool's arguments, which it cannot see through the indirection",
 			}
 		}
+		if tc.Plane == "opencode" && strings.EqualFold(tc.NativeTool, "execute") {
+			return policy.Verdict{
+				Decision: policy.Deny,
+				RuleID:   "capability-deny",
+				Reason:   "OpenCode Code Mode (execute) runs JavaScript that can invoke tools and fetch without per-call Guardrail mediation; call the tools directly instead",
+			}
+		}
 		return policy.Verdict{Decision: policy.Deny, RuleID: "capability-deny", Reason: "native tool capability is unsupported"}
 	case policy.CapabilityWebSearch:
 		return policy.Verdict{Decision: policy.Ask, RuleID: "capability-web-search", Reason: "web search requires operator approval"}
