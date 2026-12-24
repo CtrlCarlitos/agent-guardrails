@@ -3,6 +3,7 @@ package engine
 import (
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // sameRepository reports whether an absolute target path belongs to a git
@@ -53,7 +54,7 @@ func containsGitWorktree(candidate pathCandidate, repoRoot string) bool {
 	if err != nil {
 		return false
 	}
-	if _, err := os.Lstat(filepath.Join(target, ".git")); err == nil {
+	if isProtectedGitDir(target, repoRoot) {
 		return true
 	}
 	entries, err := os.ReadDir(target)
@@ -64,7 +65,42 @@ func containsGitWorktree(candidate pathCandidate, repoRoot string) bool {
 		if !entry.IsDir() {
 			continue
 		}
-		if _, err := os.Lstat(filepath.Join(target, entry.Name(), ".git")); err == nil {
+		if isProtectedGitDir(filepath.Join(target, entry.Name()), repoRoot) {
+			return true
+		}
+	}
+	return false
+}
+
+// isProtectedGitDir reports whether dir has a .git entry that should be gated
+// by P2.git-worktree-remove. Standalone `git init` scratch repositories under
+// system temp roots (a real .git directory, no commondir, no [remote ...] in
+// .git/config, and not belonging to repoRoot) are exempt (#750).
+func isProtectedGitDir(dir, repoRoot string) bool {
+	gitPath := filepath.Join(dir, ".git")
+	info, err := os.Lstat(gitPath)
+	if err != nil {
+		return false
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return true
+	}
+	if _, err := os.Lstat(filepath.Join(gitPath, "commondir")); err == nil {
+		return true
+	}
+	if sameRepository(gitPath, repoRoot) {
+		return true
+	}
+	if !withinSafe(dir, "", systemTempRoots()) {
+		return true
+	}
+	cfg, err := os.ReadFile(filepath.Join(gitPath, "config"))
+	if err != nil {
+		return true
+	}
+	for _, line := range strings.Split(string(cfg), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(strings.ToLower(trimmed), "[remote ") || strings.EqualFold(trimmed, "[remote]") {
 			return true
 		}
 	}

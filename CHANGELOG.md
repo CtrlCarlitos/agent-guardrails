@@ -7,6 +7,12 @@ explicitly in **Breaking** notes.
 ## Unreleased
 
 ### Engine
+- **Exempt standalone `git init` scratch repositories under temp roots from `P2.git-worktree-remove` (#750).**
+  `containsGitWorktree` now skips `.git` directories inside `systemTempRoots()`
+  that belong to a standalone `git init` repository with no `[remote ...]`
+  section, no `commondir`, and `!sameRepository`, while continuing to gate
+  linked worktrees, same-repository targets, and clones with remotes.
+
 - **Unwrap `wsl` and `powershell`/`pwsh` `-Command` invocations in command analysis (#752).**
   `runnerInner` and `stripAndUnwrap` now recursively analyze the inner
   command behind `wsl` (`--`, `-e`/`--exec`, or positional) and `powershell` /
