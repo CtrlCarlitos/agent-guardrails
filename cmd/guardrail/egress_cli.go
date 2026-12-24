@@ -18,7 +18,7 @@ const egressUsage = `usage:
   guardrail egress revoke --scope repo|global --host a.example.com [--ssh]
 
 Without --ssh, grants cover web_hosts (for guardrail fetch only).
-With --ssh (--scope repo only), grants cover egress_allowlist (for ssh, scp, etc.).
+With --ssh, grants cover egress_allowlist (for ssh, scp, etc.).
 
 From a terminal the change applies immediately. Issued inside a guarded agent
 session, the same command is intercepted: the agent's host asks the operator
@@ -76,10 +76,6 @@ func cmdEgress(args []string, operatorTerminal bool, cwd string, stdout, stderr 
 		fmt.Fprintln(stderr, "guardrail: --scope must be repo or global")
 		return 2
 	}
-	if ssh && scope != "repo" {
-		fmt.Fprintln(stderr, "guardrail: --ssh requires --scope repo")
-		return 2
-	}
 	if hostList == "" {
 		fmt.Fprintln(stderr, "guardrail: --host requires at least one host")
 		return 2
@@ -103,7 +99,11 @@ func cmdEgress(args []string, operatorTerminal bool, cwd string, stdout, stderr 
 		coverage = "egress_allowlist"
 	}
 	if scope == "global" {
-		apply = func(host string, grant bool) error { return applyGlobalWebHost(host, grant) }
+		if ssh {
+			apply = func(host string, grant bool) error { return applyGlobalEgressHost(host, grant) }
+		} else {
+			apply = func(host string, grant bool) error { return applyGlobalWebHost(host, grant) }
+		}
 	} else {
 		root, ok := policy.FindRepoRoot(cwd)
 		if !ok {

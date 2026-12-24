@@ -42,8 +42,8 @@ usage: guardrail <command> [arguments]
   night off                         restore normal enforcement
   night status                      print night-mode state
   web-research on|off|status         operator-controlled native research enforcement
-  egress grant|revoke               authorize (or withdraw) web hosts for guardrail fetch
-      --scope repo|global --host a.example.com,b.example.com
+  egress grant|revoke               authorize (or withdraw) web hosts for guardrail fetch (or --ssh for egress_allowlist)
+      --scope repo|global --host a.example.com,b.example.com [--ssh]
   session-messages grant|revoke|list  authorize local peer SendMessage to a receiver repo
       --to <receiver-repo>
   operator <subcommand>                 manage operator authenticators and repository trust
@@ -197,6 +197,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 }
 
 func cmdFetch(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h" || args[0] == "help") {
+		fmt.Fprintln(stdout, "usage: guardrail fetch <url>")
+		return 0
+	}
 	if len(args) != 1 {
 		fmt.Fprintln(stderr, "guardrail: fetch requires exactly one URL")
 		return 2
@@ -235,7 +239,11 @@ func cmdFetch(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	if verdict.Decision != policy.Allow {
-		fmt.Fprintln(stderr, verdict.Reason)
+		if verdict.RuleID != "" {
+			fmt.Fprintf(stderr, "%s (%s)\n", verdict.Reason, verdict.RuleID)
+		} else {
+			fmt.Fprintln(stderr, verdict.Reason)
+		}
 		return 1
 	}
 	fmt.Fprint(stdout, body)
