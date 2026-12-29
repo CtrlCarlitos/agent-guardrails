@@ -96,7 +96,12 @@ where the merge would change nothing.
 
 **4. The merge rule stands.** An operator's own `execute` rule wins: nothing
 is appended beside it, reordered or overwritten. Doctor names the rule and
-says what turns Code Mode off: deny `execute` for resource `*`.
+says what turns Code Mode off: deny `execute` for resource `*`, then run
+`guardrail setup`. That last step matters: the edited rule then matches what
+Guardrail generates while no manifest records it, so the ownership line
+calls it stale, and it is the reconcile re-enable (which setup performs for
+a registered plane) that adopts it. A plain re-merge changes nothing and
+records nothing.
 
 **5. Limits, recorded rather than implied.**
 

@@ -154,7 +154,7 @@ configuration's global `permissions` array; the last `execute` rule decides.
 |---|---|---|
 | The last `execute` rule denies | `opencode code mode: off (execute denied); Code Mode tools and MCP tools are listed directly and mediated` | no |
 | No `execute` rule, or no `permissions` key at all | `opencode code mode: on; Code Mode tools and MCP tools are reachable only through execute, which Guardrail denies; run guardrail setup` | yes |
-| The last `execute` rule asks, allows, has another resource, or lacks an effect | `opencode code mode: on; your own execute rule (<effect>, resource <resource>) decides and Guardrail leaves it alone; Code Mode tools and MCP tools are reachable only through execute, which Guardrail denies. To turn Code Mode off, make that rule deny execute for resource *` | yes |
+| The last `execute` rule asks, allows, has another resource, or lacks an effect | `opencode code mode: on; your own execute rule (<effect>, resource <resource>) decides and Guardrail leaves it alone; Code Mode tools and MCP tools are reachable only through execute, which Guardrail denies. To turn Code Mode off, make that rule deny execute for resource *, then run guardrail setup so the manifest records it` | yes |
 
 No configuration file, or none readable: no line; doctor's other checks own
 that. Only the `execute` deny for resource `*` that the OpenCode docs
