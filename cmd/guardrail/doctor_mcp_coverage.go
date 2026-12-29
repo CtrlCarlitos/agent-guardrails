@@ -51,7 +51,7 @@ func printMCPCoverage(plane, configPath string, stdout, stderr io.Writer) int {
 	// #760: OpenCode 2 lists MCP tools only through Code Mode's `execute`,
 	// which Guardrail denies; say how the listed tools are reached.
 	if plane == "opencode" {
-		if line, ok := opencodeCodeModeReachability(configPath); ok {
+		if line, ok := opencodeCodeModeReachability(); ok {
 			fmt.Fprintln(stdout, "  "+line)
 		}
 	}

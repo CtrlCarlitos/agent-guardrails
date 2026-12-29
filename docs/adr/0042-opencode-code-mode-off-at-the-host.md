@@ -83,7 +83,9 @@ key is the no-rule state. "On" is a problem, as drift is: the settings do
 not match what this release writes. The line prints only for a registered
 OpenCode 2. On another major, or with the plugin not registered, Guardrail
 denies nothing and the line would be false. `doctor --coverage opencode
---mcp` adds a `reachability:` line, which is informational.
+--mcp` adds a `reachability:` line, which is informational and is read from
+the plane configuration as the doctor line is, never from `--config`, so the
+two cannot disagree.
 
 The repair the line names is real. `setupEnableReason`, which gates
 `guardrail setup`, `plane enable opencode` and the next-steps block, owes a

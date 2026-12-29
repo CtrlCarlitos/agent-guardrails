@@ -200,10 +200,10 @@ func forgetRecordedExecuteDeny(t *testing.T) {
 	}
 }
 
-// A registered OpenCode 2 whose configuration has no permissions key at all
-// offers Code Mode exactly as one with no execute rule does.
-func TestDoctorOpencodeCodeModeOnWithoutPermissionsKey(t *testing.T) {
-	path := codeModeSandbox(t)
+// deletePlanePermissions removes the permissions key from the plane
+// configuration, leaving every other key alone.
+func deletePlanePermissions(t *testing.T, path string) {
+	t.Helper()
 	doc, err := genconfig.ReadJSONObject(path)
 	if err != nil {
 		t.Fatal(err)
@@ -216,6 +216,13 @@ func TestDoctorOpencodeCodeModeOnWithoutPermissionsKey(t *testing.T) {
 	if err := os.WriteFile(path, append(raw, '\n'), 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// A registered OpenCode 2 whose configuration has no permissions key at all
+// offers Code Mode exactly as one with no execute rule does.
+func TestDoctorOpencodeCodeModeOnWithoutPermissionsKey(t *testing.T) {
+	path := codeModeSandbox(t)
+	deletePlanePermissions(t, path)
 	assertCodeModeLine(t, path, "", 1, opencodeCodeModeOnNoRuleLine)
 }
 

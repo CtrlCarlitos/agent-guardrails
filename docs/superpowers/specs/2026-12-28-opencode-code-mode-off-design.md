@@ -177,7 +177,9 @@ it and the handler artifact is current, so setup would answer "already enabled"
 `reachability: listed directly (Code Mode off)` or `reachability: only
 through execute, which Guardrail denies; see guardrail doctor`. It is
 informational: that command's exit code still follows uncontracted and
-unknown tools.
+unknown tools. It is read from the plane configuration, as the doctor line
+is, never from `--config`: that file holds MCP servers, and the two lines
+must not contradict each other.
 
 ### 4. Tests first
 

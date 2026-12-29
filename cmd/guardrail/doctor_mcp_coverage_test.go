@@ -97,22 +97,39 @@ func TestDoctorMCPFlagCombinations(t *testing.T) {
 
 // #760: OpenCode 2 lists an MCP server's tools only through Code Mode's
 // `execute`, which Guardrail denies. The coverage output says how the listed
-// tools are reached.
-func TestDoctorMCPCoverageReportsOpencodeReachability(t *testing.T) {
+// tools are reached, read from the plane configuration — where Guardrail's
+// entry lives — never from the --config file, which holds MCP servers: the
+// two doctor lines must not contradict each other.
+func TestDoctorMCPCoverageReachabilityReadsThePlaneConfiguration(t *testing.T) {
 	fakeMCPLister(t, map[string][]string{"serena": {"find_symbol"}})
-	codeModeSandbox(t)
-	for _, tc := range []struct{ perms, want string }{
-		{`[{"action":"execute","resource":"*","effect":"deny"}]`, "reachability: listed directly (Code Mode off)"},
-		{`[{"action":"external_directory","resource":"*","effect":"ask"}]`, "reachability: only through execute, which Guardrail denies; see guardrail doctor"},
-	} {
-		cfg := writeConfig(t, "opencode.json", `{"mcp":{"servers":{"serena":{"type":"local","command":["uvx"]}}},"permissions":`+tc.perms+`}`)
+	path := codeModeSandbox(t)
+	cfg := writeConfig(t, "opencode.json", `{"mcp":{"servers":{"serena":{"type":"local","command":["uvx"]}}},"permissions":[{"action":"execute","resource":"*","effect":"allow"}]}`)
+	reachability := func() string {
+		t.Helper()
 		var out, errb bytes.Buffer
 		if code := run([]string{"doctor", "--coverage", "opencode", "--mcp", "--config", cfg}, strings.NewReader(""), &out, &errb); code != 0 {
-			t.Errorf("permissions %s: exit %d, want 0:\n%s%s", tc.perms, code, out.String(), errb.String())
+			t.Fatalf("exit %d, want 0:\n%s%s", code, out.String(), errb.String())
 		}
-		if !strings.Contains(out.String(), tc.want) {
-			t.Errorf("permissions %s: output lacks %q:\n%s", tc.perms, tc.want, out.String())
+		for _, line := range strings.Split(out.String(), "\n") {
+			if strings.Contains(line, "reachability:") {
+				return strings.TrimSpace(line)
+			}
 		}
+		return ""
+	}
+	const off = "reachability: listed directly (Code Mode off)"
+	const on = "reachability: only through execute, which Guardrail denies; see guardrail doctor"
+	// The plane configuration denies execute; the --config file allows it.
+	if got := reachability(); got != off {
+		t.Errorf("plane configuration off, --config allowing execute: %q, want %q", got, off)
+	}
+	writePlanePermissions(t, path, `[{"action":"external_directory","resource":"*","effect":"ask"}]`)
+	if got := reachability(); got != on {
+		t.Errorf("no execute rule in the plane configuration: %q, want %q", got, on)
+	}
+	deletePlanePermissions(t, path)
+	if got := reachability(); got != on {
+		t.Errorf("no permissions key in the plane configuration: %q, want %q", got, on)
 	}
 }
 
@@ -146,20 +163,5 @@ func TestDoctorMCPCoverageOmitsReachabilityWhenItCannotKnow(t *testing.T) {
 	run([]string{"doctor", "--coverage", "claude", "--mcp", "--config", writeConfig(t, "claude.json", `{"mcpServers":{"serena":{"command":"uvx"}}}`)}, strings.NewReader(""), &out, &errb)
 	if strings.Contains(out.String(), "reachability:") {
 		t.Errorf("claude printed a reachability line:\n%s", out.String())
-	}
-}
-
-// A configuration with no permissions key at all offers Code Mode; the
-// listed tools are then reachable only through execute.
-func TestDoctorMCPCoverageReportsReachabilityWithoutPermissionsKey(t *testing.T) {
-	fakeMCPLister(t, map[string][]string{"serena": {"find_symbol"}})
-	codeModeSandbox(t)
-	cfg := writeConfig(t, "opencode.json", `{"mcp":{"servers":{"serena":{"type":"local","command":["uvx"]}}}}`)
-	var out, errb bytes.Buffer
-	if code := run([]string{"doctor", "--coverage", "opencode", "--mcp", "--config", cfg}, strings.NewReader(""), &out, &errb); code != 0 {
-		t.Fatalf("exit %d, want 0:\n%s%s", code, out.String(), errb.String())
-	}
-	if want := "reachability: only through execute, which Guardrail denies; see guardrail doctor"; !strings.Contains(out.String(), want) {
-		t.Errorf("output lacks %q:\n%s", want, out.String())
 	}
 }
