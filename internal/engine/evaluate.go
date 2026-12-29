@@ -103,8 +103,10 @@ const maxInlineHandoffRunes = 48
 
 // OpencodeCodeModeReason denies OpenCode's Code Mode `execute` tool. The
 // adapter keys this denial's next step on it (denyNextStep). The program's
-// tool calls are mediated; its JavaScript and fetch are not (ADR-0042).
-const OpencodeCodeModeReason = "OpenCode Code Mode (execute) is denied: a program's JavaScript and fetch run outside per-call Guardrail mediation. Guardrail turns Code Mode off on this plane, so its tools, MCP tools included, are listed as direct tools"
+// tool calls are mediated; its JavaScript and fetch are not (ADR-0042). It
+// states the host's rule, not the host's state: the Engine cannot see
+// whether OpenCode's permissions currently deny execute (#764).
+const OpencodeCodeModeReason = "OpenCode Code Mode (execute) is denied: a program's JavaScript and fetch run outside per-call Guardrail mediation. OpenCode lists Code Mode tools, MCP tools included, as direct tools when its permissions deny execute"
 
 func evaluateVerdict(tc ToolCall, pol *policy.Policy) (out policy.Verdict) {
 	defer func() {

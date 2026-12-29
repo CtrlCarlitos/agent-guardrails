@@ -69,11 +69,12 @@ mediates each call. It also holds while the Engine is unreachable. Nothing
 else is mirrored into `permissions`; ADR-0028 stands.
 
 **2. The Engine's `execute` deny stays as the backstop.** Its reason
-(`engine.OpencodeCodeModeReason`) states the diagnosis, and `denyNextStep`
+(`engine.OpencodeCodeModeReason`) states the diagnosis and the host's rule,
+never the host's state, which the Engine cannot see (#764); `denyNextStep`
 names the route this plane does offer: call the tool by its direct name
 (`<server>_<tool>`); if it is not listed, run `guardrail doctor` and tell the
 operator what it prints. The two compose within the 512-rune model-facing
-bound (506 runes with the minimal report tail, measured 2026-12-28).
+bound (502 runes with the minimal report tail, measured 2026-12-28).
 
 **3. `doctor` reports the state from the plane configuration's global
 `permissions` array.** The last `execute` rule decides, and only
@@ -92,11 +93,27 @@ The repair the line names is real. `setupEnableReason`, which gates
 re-enable for a registered OpenCode 2 in the no-rule state: an entry no
 manifest recorded is invisible to every other check. It owes nothing once
 the deny is written, or beside an `execute` rule of the operator's own,
-where the merge would change nothing.
+where the merge would change nothing. One exception, which decision 4
+describes: an operator rule edited to Guardrail's exact shape becomes an
+unclaimed match and is owed a re-enable.
 
 **4. The merge rule stands.** An operator's own `execute` rule wins: nothing
 is appended beside it, reordered or overwritten. Doctor names the rule and
-says what turns Code Mode off: deny `execute` for resource `*`.
+says what turns Code Mode off: deny `execute` for resource `*`, then run
+`guardrail setup`. That last step matters: the edited rule then matches what
+Guardrail generates while no manifest records it, so the ownership line
+calls it stale, and it is the reconcile re-enable (which setup performs for
+a registered plane) that adopts it. A plain re-merge changes nothing and
+records nothing.
+
+Adoption has a cost, which the line and the runbook name: a recorded rule is
+Guardrail's, and `plane disable opencode` removes it with Guardrail's own
+entries. Nothing brings the operator's earlier rule back: removal drops a
+recorded `permissions` element outright (ADR-0028 amendment 1 restores
+priors for keyed entries, not array elements), and an adopted element has
+no prior in any case. Whether an adopted entry should survive a disable is
+#766; until it is decided, an operator who wants to keep their rule across
+a disable re-adds it afterwards.
 
 **5. Limits, recorded rather than implied.**
 

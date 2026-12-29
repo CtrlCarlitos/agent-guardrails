@@ -127,13 +127,13 @@ denial has two parts, because model-facing guidance is capped at 512 runes
 (`maxModelFacingRunes`) and the generic `capability-deny` next step would
 push a longer reason into middle-elision:
 
-The exported constant `engine.OpencodeCodeModeReason`, true whether or not
-the host entry is written:
+The exported constant `engine.OpencodeCodeModeReason`, stating the host's
+rule rather than its state, since the Engine cannot see whether the host
+entry is written (#764):
 
 > OpenCode Code Mode (execute) is denied: a program's JavaScript and fetch
-> run outside per-call Guardrail mediation. Guardrail turns Code Mode off
-> on this plane, so its tools, MCP tools included, are listed as direct
-> tools
+> run outside per-call Guardrail mediation. OpenCode lists Code Mode tools,
+> MCP tools included, as direct tools when its permissions deny execute
 
 And the next step `denyNextStep` returns for exactly that rule ID and
 reason:
@@ -142,7 +142,7 @@ reason:
 > instead; if it is not listed, run guardrail doctor and tell the operator
 > what it prints; then continue.
 
-The two compose to 506 runes with the minimal report tail (measured
+The two compose to 502 runes with the minimal report tail (measured
 2026-12-28).
 
 ### 3. Doctor — `cmd/guardrail`
@@ -154,7 +154,7 @@ configuration's global `permissions` array; the last `execute` rule decides.
 |---|---|---|
 | The last `execute` rule denies | `opencode code mode: off (execute denied); Code Mode tools and MCP tools are listed directly and mediated` | no |
 | No `execute` rule, or no `permissions` key at all | `opencode code mode: on; Code Mode tools and MCP tools are reachable only through execute, which Guardrail denies; run guardrail setup` | yes |
-| The last `execute` rule asks, allows, has another resource, or lacks an effect | `opencode code mode: on; your own execute rule (<effect>, resource <resource>) decides and Guardrail leaves it alone; Code Mode tools and MCP tools are reachable only through execute, which Guardrail denies. To turn Code Mode off, make that rule deny execute for resource *` | yes |
+| The last `execute` rule asks, allows, has another resource, or lacks an effect | `opencode code mode: on; your own execute rule (<effect>, resource <resource>) decides and Guardrail leaves it alone; Code Mode tools and MCP tools are reachable only through execute, which Guardrail denies. To turn Code Mode off, make that rule deny execute for resource *, then run guardrail setup so the manifest records it (once recorded, the rule goes with Guardrail's own on plane disable)` | yes |
 
 No configuration file, or none readable: no line; doctor's other checks own
 that. Only the `execute` deny for resource `*` that the OpenCode docs
@@ -168,10 +168,14 @@ false.
 The repair the line names is real. `setupEnableReason` (`cmd/guardrail/setup.go`),
 which gates `guardrail setup`, `plane enable opencode` and the next-steps block,
 owes a re-enable for a registered OpenCode 2 in the no-rule state, a missing
-`permissions` key included, and nothing in the other states. Without this the
-entry a release adds is invisible to every existing check: no manifest recorded
-it and the handler artifact is current, so setup would answer "already enabled"
-(found in branch review, 2026-12-29).
+`permissions` key included, and nothing in the other Code Mode states. One more
+state is owed, which the own-rule line's advice produces: an operator rule
+edited to Guardrail's exact shape matches generated output while no manifest
+records it, so the ownership line calls it stale and a reconcile re-enable
+adopts it; an adopted rule is then Guardrail's, and `plane disable` removes it
+(#766). Without this the entry a release adds is invisible to every existing
+check: no manifest recorded it and the handler artifact is current, so setup
+would answer "already enabled" (found in branch review, 2026-12-28).
 
 `doctor --coverage opencode --mcp` adds one line after "listed MCP tools":
 `reachability: listed directly (Code Mode off)` or `reachability: only

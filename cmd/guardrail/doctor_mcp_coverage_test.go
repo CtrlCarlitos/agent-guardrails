@@ -127,7 +127,7 @@ func TestDoctorMCPCoverageReachabilityReadsThePlaneConfiguration(t *testing.T) {
 	if got := reachability(); got != on {
 		t.Errorf("no execute rule in the plane configuration: %q, want %q", got, on)
 	}
-	deletePlanePermissions(t, path)
+	deletePlaneKey(t, path, "permissions")
 	if got := reachability(); got != on {
 		t.Errorf("no permissions key in the plane configuration: %q, want %q", got, on)
 	}
@@ -150,12 +150,22 @@ func TestDoctorMCPCoverageOmitsReachabilityWhenItCannotKnow(t *testing.T) {
 			t.Errorf("major %q: a reachability line was printed:\n%s", major.output, out.String())
 		}
 	}
-	// OpenCode 2 with the plane not registered: the registration line owns it.
-	useOpencodeMajor(t, "opencode v2.4.3\n", false)
+	// Registered OpenCode 2: the line is printed. The same document minus its
+	// plugin entry is not registered, and the line is withheld: registration
+	// alone flips it (#764, M5).
+	path := codeModeSandbox(t)
+	cfg := writeConfig(t, "opencode.json", body)
 	var out, errb bytes.Buffer
-	run([]string{"doctor", "--coverage", "opencode", "--mcp", "--config", writeConfig(t, "opencode.json", body)}, strings.NewReader(""), &out, &errb)
+	run([]string{"doctor", "--coverage", "opencode", "--mcp", "--config", cfg}, strings.NewReader(""), &out, &errb)
+	if !strings.Contains(out.String(), "reachability: listed directly (Code Mode off)") {
+		t.Errorf("a registered OpenCode 2 must print the reachability line:\n%s", out.String())
+	}
+	deletePlaneKey(t, path, "plugins")
+	out.Reset()
+	errb.Reset()
+	run([]string{"doctor", "--coverage", "opencode", "--mcp", "--config", cfg}, strings.NewReader(""), &out, &errb)
 	if strings.Contains(out.String(), "reachability:") {
-		t.Errorf("unregistered plane printed a reachability line:\n%s", out.String())
+		t.Errorf("the same document without its plugin entry is not registered and must not print a reachability line:\n%s", out.String())
 	}
 	// Another plane never prints it.
 	useOpencodeMajor(t, "opencode v2.4.3\n", false)

@@ -221,6 +221,22 @@ func TestManifestRecordsOpencodeV2Entries(t *testing.T) {
 	if !strings.Contains(joined, "permission:permissions") {
 		t.Fatalf("permissions entry not recorded as permission kind: %s", joined)
 	}
+	// One record per rule, so two rules are told apart (#764, M4): a
+	// removal count cannot say which entry went missing.
+	actions := map[string]int{}
+	for _, entry := range m.Entries {
+		if manifestKind(entry.Path) != "permission" || joinPath(entry.Path) != "permissions" {
+			continue
+		}
+		if rule, ok := entry.Value.(map[string]any); ok {
+			if action, ok := rule["action"].(string); ok {
+				actions[action]++
+			}
+		}
+	}
+	if actions["external_directory"] != 1 || actions["execute"] != 1 || len(actions) != 2 {
+		t.Fatalf("recorded permission entries by action = %v, want exactly one external_directory and one execute", actions)
+	}
 }
 
 func TestRemovePlaneRestoresOperatorStateAfterV2Merge(t *testing.T) {
