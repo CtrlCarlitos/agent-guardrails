@@ -123,13 +123,27 @@ operator's `execute` rule alone.
 ### 2. Engine reason — `internal/engine/evaluate.go`
 
 Decision, rule ID `capability-deny` and the words "Code Mode" stay. The
-reason becomes true whether or not the host entry is written:
+denial has two parts, because model-facing guidance is capped at 512 runes
+(`maxModelFacingRunes`) and the generic `capability-deny` next step would
+push a longer reason into middle-elision:
+
+The exported constant `engine.OpencodeCodeModeReason`, true whether or not
+the host entry is written:
 
 > OpenCode Code Mode (execute) is denied: a program's JavaScript and fetch
-> run outside per-call Guardrail mediation, so Guardrail turns Code Mode off
-> on this plane and its tools, MCP tools included, are listed as direct
-> tools; call those by their direct names (`<server>_<tool>`). If they are
-> not listed, run `guardrail doctor`
+> run outside per-call Guardrail mediation. Guardrail turns Code Mode off
+> on this plane, so its tools, MCP tools included, are listed as direct
+> tools
+
+And the next step `denyNextStep` returns for exactly that rule ID and
+reason:
+
+> Do not retry execute. Call the tool by its direct name (`<server>_<tool>`)
+> instead; if it is not listed, run guardrail doctor and tell the operator
+> what it prints; then continue.
+
+The two compose to 506 runes with the minimal report tail (measured
+2026-12-28).
 
 ### 3. Doctor — `cmd/guardrail`
 
@@ -140,11 +154,16 @@ configuration's global `permissions` array; the last `execute` rule decides.
 |---|---|---|
 | The last `execute` rule denies | `opencode code mode: off (execute denied); Code Mode tools and MCP tools are listed directly and mediated` | no |
 | No `execute` rule | `opencode code mode: on; Code Mode tools and MCP tools are reachable only through execute, which Guardrail denies; run guardrail setup` | yes |
-| The last `execute` rule asks or allows | `opencode code mode: on; your own execute rule (<effect>) decides and Guardrail leaves it alone; Code Mode tools and MCP tools are reachable only through execute, which Guardrail denies` | yes |
+| The last `execute` rule asks, allows, has another resource, or lacks an effect | `opencode code mode: on; your own execute rule (<effect>, resource <resource>) decides and Guardrail leaves it alone; Code Mode tools and MCP tools are reachable only through execute, which Guardrail denies. To turn Code Mode off, make that rule deny execute for resource *` | yes |
 
 No configuration file, or none readable: no line; doctor's other checks own
-that. "On" counts as a problem because it is drift — the settings do not
-match what this release writes — the same rule the ownership line follows.
+that. Only the `execute` deny for resource `*` that the OpenCode docs
+prescribe counts as off; any other shape is reported, never guessed. "On"
+counts as a problem because it is drift — the settings do not match what
+this release writes — the same rule the ownership line follows. The line
+prints only for a registered OpenCode 2: on another major, or with the
+plugin not registered, Guardrail denies nothing and the line would be
+false.
 
 `doctor --coverage opencode --mcp` adds one line after "listed MCP tools":
 `reachability: listed directly (Code Mode off)` or `reachability: only
