@@ -312,3 +312,34 @@ func TestDoctorOpencodeCodeModeOwnRuleAdviceEndsRecordedAndOff(t *testing.T) {
 		t.Fatalf("the re-enable must adopt the operator's deny rule, not remove it: %#v", perms)
 	}
 }
+
+// Malformed entries never become a verdict: a non-string effect or resource
+// is named as missing, a non-map element is skipped, a non-string action is
+// no execute rule, and a null array is not read (#764, M3).
+func TestReadOpencodeCodeModeIgnoresMalformedEntries(t *testing.T) {
+	cases := []struct {
+		name                     string
+		body                     string
+		wantMode                 opencodeCodeMode
+		wantEffect, wantResource string
+	}{
+		{"non-string effect", `{"permissions":[{"action":"execute","resource":"*","effect":1}]}`, opencodeCodeModeOnOwnRule, "missing effect", "*"},
+		{"non-string resource", `{"permissions":[{"action":"execute","resource":7,"effect":"deny"}]}`, opencodeCodeModeOnOwnRule, "deny", "missing resource"},
+		{"non-map elements around the rule", `{"permissions":["x",42,null,["y"],{"action":"execute","resource":"*","effect":"allow"},false]}`, opencodeCodeModeOnOwnRule, "allow", "*"},
+		{"non-string action is no execute rule", `{"permissions":[{"action":5,"resource":"*","effect":"deny"}]}`, opencodeCodeModeOnNoRule, "", ""},
+		{"null permissions", `{"permissions":null}`, opencodeCodeModeUnknown, "", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "opencode.json")
+			if err := os.WriteFile(path, []byte(tc.body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			mode, effect, resource := readOpencodeCodeMode(path)
+			if mode != tc.wantMode || effect != tc.wantEffect || resource != tc.wantResource {
+				t.Fatalf("readOpencodeCodeMode = (%d, %q, %q), want (%d, %q, %q)",
+					mode, effect, resource, tc.wantMode, tc.wantEffect, tc.wantResource)
+			}
+		})
+	}
+}
