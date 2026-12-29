@@ -57,8 +57,14 @@ func readOpencodeCodeMode(path string) (mode opencodeCodeMode, effect, resource 
 	if err != nil {
 		return opencodeCodeModeUnknown, "", ""
 	}
-	list, ok := doc["permissions"].([]any)
-	if !ok {
+	list, isList := doc["permissions"].([]any)
+	if !isList {
+		if _, present := doc["permissions"]; !present {
+			// No permissions key at all is no execute rule: the host default
+			// applies and Code Mode is offered, as with an empty array. A key
+			// that is present but not an array is not a state to read.
+			return opencodeCodeModeOnNoRule, "", ""
+		}
 		return opencodeCodeModeUnknown, "", ""
 	}
 	var last map[string]any

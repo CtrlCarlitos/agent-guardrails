@@ -153,7 +153,7 @@ configuration's global `permissions` array; the last `execute` rule decides.
 | State | Line | Problem? |
 |---|---|---|
 | The last `execute` rule denies | `opencode code mode: off (execute denied); Code Mode tools and MCP tools are listed directly and mediated` | no |
-| No `execute` rule | `opencode code mode: on; Code Mode tools and MCP tools are reachable only through execute, which Guardrail denies; run guardrail setup` | yes |
+| No `execute` rule, or no `permissions` key at all | `opencode code mode: on; Code Mode tools and MCP tools are reachable only through execute, which Guardrail denies; run guardrail setup` | yes |
 | The last `execute` rule asks, allows, has another resource, or lacks an effect | `opencode code mode: on; your own execute rule (<effect>, resource <resource>) decides and Guardrail leaves it alone; Code Mode tools and MCP tools are reachable only through execute, which Guardrail denies. To turn Code Mode off, make that rule deny execute for resource *` | yes |
 
 No configuration file, or none readable: no line; doctor's other checks own
@@ -164,6 +164,14 @@ this release writes — the same rule the ownership line follows. The line
 prints only for a registered OpenCode 2: on another major, or with the
 plugin not registered, Guardrail denies nothing and the line would be
 false.
+
+The repair the line names is real. `setupEnableReason` (`cmd/guardrail/setup.go`),
+which gates `guardrail setup`, `plane enable opencode` and the next-steps block,
+owes a re-enable for a registered OpenCode 2 in the no-rule state, a missing
+`permissions` key included, and nothing in the other states. Without this the
+entry a release adds is invisible to every existing check: no manifest recorded
+it and the handler artifact is current, so setup would answer "already enabled"
+(found in branch review, 2026-12-29).
 
 `doctor --coverage opencode --mcp` adds one line after "listed MCP tools":
 `reachability: listed directly (Code Mode off)` or `reachability: only

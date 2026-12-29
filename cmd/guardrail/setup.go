@@ -280,6 +280,21 @@ func setupEnableReason(plane string) (string, error) {
 	if drifted {
 		return "registered handlers differ from this binary; re-enabling", nil
 	}
+	// OpenCode 2: this release adds the execute deny that turns Code Mode off
+	// (ADR-0042), and no manifest recorded it before, so nothing above can
+	// see it missing. Doctor names the repair; this is it. Only the no-rule
+	// state is owed: beside an execute rule of the operator's own the merge
+	// changes nothing, and the convergence check would report that as
+	// "still differs".
+	if plane == "opencode" && opencodeMajor() == 2 {
+		path, err := planeConfigPath(plane)
+		if err != nil {
+			return "", err
+		}
+		if mode, _, _ := readOpencodeCodeMode(path); mode == opencodeCodeModeOnNoRule {
+			return "permissions lack the execute deny that turns Code Mode off; re-enabling writes it", nil
+		}
+	}
 	// Last and quietest: a registered plane with no ownership manifest at
 	// all is a pre-manifest install (#521) — the entries match generated
 	// output but nothing claims them, so doctor keeps promising a fallback

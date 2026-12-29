@@ -78,11 +78,19 @@ bound (506 runes with the minimal report tail, measured 2026-12-28).
 **3. `doctor` reports the state from the plane configuration's global
 `permissions` array.** The last `execute` rule decides, and only
 `execute`/`*`/`deny` counts as off; any other shape is reported with its
-effect and resource, never guessed. "On" is a problem, as drift is: the
-settings do not match what this release writes. The line prints only for a
-registered OpenCode 2. On another major, or with the plugin not registered,
-Guardrail denies nothing and the line would be false. `doctor --coverage
-opencode --mcp` adds a `reachability:` line, which is informational.
+effect and resource, never guessed. A configuration with no `permissions`
+key is the no-rule state. "On" is a problem, as drift is: the settings do
+not match what this release writes. The line prints only for a registered
+OpenCode 2. On another major, or with the plugin not registered, Guardrail
+denies nothing and the line would be false. `doctor --coverage opencode
+--mcp` adds a `reachability:` line, which is informational.
+
+The repair the line names is real. `setupEnableReason`, which gates
+`guardrail setup`, `plane enable opencode` and the next-steps block, owes a
+re-enable for a registered OpenCode 2 in the no-rule state: an entry no
+manifest recorded is invisible to every other check. It owes nothing once
+the deny is written, or beside an `execute` rule of the operator's own,
+where the merge would change nothing.
 
 **4. The merge rule stands.** An operator's own `execute` rule wins: nothing
 is appended beside it, reordered or overwritten. Doctor names the rule and
@@ -121,7 +129,9 @@ says what turns Code Mode off: deny `execute` for resource `*`.
   not offered.
 - After upgrading, `doctor` reports `opencode code mode: on` until
   `guardrail setup` runs. That line is the only signal: the ownership line
-  cannot carry it (fact 8).
+  cannot carry it (fact 8). `guardrail setup` and `plane enable opencode`
+  re-enable that machine, because their gate treats the missing `execute`
+  rule as owed work (decision 3).
 - An operator who wants Code Mode on a guarded machine does not get it
   through Guardrail. An `execute` allow rule of their own is left alone, the
   hook backstop still denies `execute`, and doctor says both.

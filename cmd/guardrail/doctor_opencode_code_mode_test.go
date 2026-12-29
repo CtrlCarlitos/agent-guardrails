@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -162,4 +163,103 @@ func TestDoctorReportsOpencodeCodeModeLine(t *testing.T) {
 			t.Errorf("doctor output lacks %q:\n%s", want, out.String())
 		}
 	}
+}
+
+// forgetRecordedExecuteDeny removes the execute deny from the opencode
+// ownership manifest: the state a machine is in right after upgrading from a
+// release that did not write it.
+func forgetRecordedExecuteDeny(t *testing.T) {
+	t.Helper()
+	m, err := genconfig.LoadManifest("opencode")
+	if err != nil || m == nil {
+		t.Fatalf("manifest not written: %v", err)
+	}
+	kept := m.Entries[:0]
+	dropped := 0
+	for _, entry := range m.Entries {
+		if rule, ok := entry.Value.(map[string]any); ok && rule["action"] == "execute" {
+			dropped++
+			continue
+		}
+		kept = append(kept, entry)
+	}
+	if dropped != 1 {
+		t.Fatalf("dropped %d execute entries from the manifest, want 1", dropped)
+	}
+	m.Entries = kept
+	dir, err := genconfig.ManifestDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "opencode.json"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A registered OpenCode 2 whose configuration has no permissions key at all
+// offers Code Mode exactly as one with no execute rule does.
+func TestDoctorOpencodeCodeModeOnWithoutPermissionsKey(t *testing.T) {
+	path := codeModeSandbox(t)
+	doc, err := genconfig.ReadJSONObject(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	delete(doc, "permissions")
+	raw, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(raw, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	assertCodeModeLine(t, path, "", 1, opencodeCodeModeOnNoRuleLine)
+}
+
+// The upgrade shape: a manifest written by a release without the execute
+// deny, so no ownership record can report it missing. The repair the doctor
+// line names must be real. setupEnableReason gates `guardrail setup`,
+// `plane enable` and the next-steps block, so it owes a re-enable here and
+// nothing once the deny is written.
+func TestSetupEnableReasonOwesAReenableUntilTheExecuteDenyIsWritten(t *testing.T) {
+	path := codeModeSandbox(t)
+	forgetRecordedExecuteDeny(t)
+	writePlanePermissions(t, path, `[{"action":"external_directory","resource":"*","effect":"ask"}]`)
+
+	reason, err := setupEnableReason("opencode")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reason == "" {
+		t.Fatal("setupEnableReason owes nothing on a registered OpenCode 2 without an execute rule; guardrail setup would answer already enabled")
+	}
+	enableForDrift(t, "opencode")
+	if reason, err := setupEnableReason("opencode"); err != nil || reason != "" {
+		t.Fatalf("after the re-enable: reason = %q, %v; want none", reason, err)
+	}
+	assertCodeModeLine(t, path, "", 0, opencodeCodeModeOffLine)
+}
+
+// The other doctor states owe nothing: with the deny written there is nothing
+// to do, and beside an execute rule of the operator's own the merge changes
+// nothing, which setup's convergence check would report as "still differs".
+func TestSetupEnableReasonOwesNothingForOffOrAnOperatorsExecuteRule(t *testing.T) {
+	t.Run("off after enable", func(t *testing.T) {
+		codeModeSandbox(t)
+		if reason, err := setupEnableReason("opencode"); err != nil || reason != "" {
+			t.Fatalf("reason = %q, %v; want none", reason, err)
+		}
+	})
+	t.Run("operator's own execute rule", func(t *testing.T) {
+		path := codeModeSandbox(t)
+		forgetRecordedExecuteDeny(t)
+		rules := `[{"action":"external_directory","resource":"*","effect":"ask"},{"action":"execute","resource":"*","effect":"ask"}]`
+		writePlanePermissions(t, path, rules)
+		if reason, err := setupEnableReason("opencode"); err != nil || reason != "" {
+			t.Fatalf("reason = %q, %v; want none", reason, err)
+		}
+	})
 }

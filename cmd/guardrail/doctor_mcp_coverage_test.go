@@ -148,3 +148,18 @@ func TestDoctorMCPCoverageOmitsReachabilityWhenItCannotKnow(t *testing.T) {
 		t.Errorf("claude printed a reachability line:\n%s", out.String())
 	}
 }
+
+// A configuration with no permissions key at all offers Code Mode; the
+// listed tools are then reachable only through execute.
+func TestDoctorMCPCoverageReportsReachabilityWithoutPermissionsKey(t *testing.T) {
+	fakeMCPLister(t, map[string][]string{"serena": {"find_symbol"}})
+	codeModeSandbox(t)
+	cfg := writeConfig(t, "opencode.json", `{"mcp":{"servers":{"serena":{"type":"local","command":["uvx"]}}}}`)
+	var out, errb bytes.Buffer
+	if code := run([]string{"doctor", "--coverage", "opencode", "--mcp", "--config", cfg}, strings.NewReader(""), &out, &errb); code != 0 {
+		t.Fatalf("exit %d, want 0:\n%s%s", code, out.String(), errb.String())
+	}
+	if want := "reachability: only through execute, which Guardrail denies; see guardrail doctor"; !strings.Contains(out.String(), want) {
+		t.Errorf("output lacks %q:\n%s", want, out.String())
+	}
+}
