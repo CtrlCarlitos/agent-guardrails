@@ -44,8 +44,8 @@ func opencodePlaneConfig(t *testing.T) map[string]any {
 }
 
 // On a detected V2 binary, enable writes the directory artifact
-// (guardrail/index.js), the native plugins entry and the external_directory
-// ask — and no V1 shapes at all.
+// (guardrail/index.js), the native plugins entry, the external_directory ask
+// and the execute deny — and no V1 shapes at all.
 func TestEnableOpencodeV2WritesDirectoryPluginAndNativePermissions(t *testing.T) {
 	driftSandbox(t)
 	useOpencodeMajor(t, "opencode v2.3.0\n", false)
@@ -74,12 +74,16 @@ func TestEnableOpencodeV2WritesDirectoryPluginAndNativePermissions(t *testing.T)
 		t.Fatalf("plugins = %#v, want [%s]", doc["plugins"], pluginDir)
 	}
 	perms, _ := doc["permissions"].([]any)
-	if len(perms) != 1 {
-		t.Fatalf("permissions = %#v, want the external_directory ask", doc["permissions"])
+	if len(perms) != 2 {
+		t.Fatalf("permissions = %#v, want the external_directory ask and the execute deny", doc["permissions"])
 	}
 	rule, _ := perms[0].(map[string]any)
 	if rule["action"] != "external_directory" || rule["effect"] != "ask" {
 		t.Fatalf("permission rule = %#v", rule)
+	}
+	rule, _ = perms[1].(map[string]any)
+	if rule["action"] != "execute" || rule["resource"] != "*" || rule["effect"] != "deny" {
+		t.Fatalf("permission rule = %#v, want the execute deny", rule)
 	}
 	if _, exists := doc["plugin"]; exists {
 		t.Fatal("V1 plugin key written for a detected V2 binary")

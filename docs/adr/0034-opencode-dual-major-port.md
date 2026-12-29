@@ -8,6 +8,14 @@ stays on OpenCode 1.19.x until a release of this port exists
 behavior must keep working unchanged — this ADR's decisions are all
 conditioned on that constraint.
 
+**Update, 2026-12-28 (#760, ADR-0042):** the Permissions cell of decision
+3's table now holds two entries. The `external_directory` ask is as recorded
+here; beside it Guardrail writes `{"action": "execute", "resource": "*",
+"effect": "deny"}`, a host-shaping entry that turns Code Mode off so the
+host lists Code Mode tools, MCP tools included, as direct tools. ADR-0042
+records the second entry and its reasons; decision 4's framing applies to
+the first alone.
+
 ## Context
 
 OpenCode 2 (v2.x, installed by `https://opencode.ai/v2/install`) replaces

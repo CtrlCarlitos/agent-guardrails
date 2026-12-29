@@ -17,6 +17,7 @@ func TestOpencodeConfigV2FragmentShape(t *testing.T) {
 	}
 	want := []any{
 		map[string]any{"action": "external_directory", "resource": "*", "effect": "ask"},
+		map[string]any{"action": "execute", "resource": "*", "effect": "deny"},
 	}
 	if got, ok := frag["permissions"].([]any); !ok || !reflect.DeepEqual(got, want) {
 		t.Fatalf("permissions = %#v, want %#v", frag["permissions"], want)
@@ -30,15 +31,24 @@ func TestOpencodeConfigV2FragmentShape(t *testing.T) {
 }
 
 // The external_directory ask restores the host default V1 had (V2 allows by
-// default); it is the only permissions entry guardrail emits on V2.
+// default); the execute deny turns Code Mode off at the host (#760). They
+// are the only permissions entries guardrail emits on V2.
 func TestOpencodeV2ExternalDirectoryRule(t *testing.T) {
 	rules := OpencodeV2PermissionRules()
-	if len(rules) != 1 {
-		t.Fatalf("OpencodeV2PermissionRules has %d rules, want 1", len(rules))
+	if len(rules) != 2 {
+		t.Fatalf("OpencodeV2PermissionRules has %d rules, want 2", len(rules))
 	}
 	rule, ok := rules[0].(map[string]any)
 	if !ok || rule["action"] != "external_directory" || rule["resource"] != "*" || rule["effect"] != "ask" {
 		t.Fatalf("rule = %#v, want external_directory * ask", rules[0])
+	}
+}
+
+func TestOpencodeV2ExecuteDenyRule(t *testing.T) {
+	rules := OpencodeV2PermissionRules()
+	rule, ok := rules[1].(map[string]any)
+	if !ok || rule["action"] != "execute" || rule["resource"] != "*" || rule["effect"] != "deny" {
+		t.Fatalf("rule = %#v, want execute * deny", rules[1])
 	}
 }
 
@@ -93,8 +103,8 @@ func TestMergeOpencodeV2IsIdempotent(t *testing.T) {
 	if plugins, _ := doc["plugins"].([]any); len(plugins) != 1 {
 		t.Fatalf("second merge duplicated the plugins entry: %#v", doc["plugins"])
 	}
-	if perms, _ := doc["permissions"].([]any); len(perms) != 1 {
-		t.Fatalf("second merge duplicated the permissions entry: %#v", doc["permissions"])
+	if perms, _ := doc["permissions"].([]any); len(perms) != 2 {
+		t.Fatalf("second merge duplicated the permissions entries: %#v", doc["permissions"])
 	}
 }
 
@@ -143,8 +153,14 @@ func TestMergeOpencodeV2SkipsExternalDirectoryWhenOperatorRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	perms, _ := readDoc(t, path)["permissions"].([]any)
-	if len(perms) != 1 {
-		t.Fatalf("guardrail added a rule beside the operator's own: %#v", perms)
+	if len(perms) != 2 {
+		t.Fatalf("permissions = %#v, want the operator's external_directory rule plus guardrail's execute deny", perms)
+	}
+	if first, _ := perms[0].(map[string]any); first["action"] != "external_directory" || first["resource"] != "~/projects/*" || first["effect"] != "allow" {
+		t.Fatalf("the operator's external_directory rule must stay first and untouched: %#v", perms[0])
+	}
+	if second, _ := perms[1].(map[string]any); second["action"] != "execute" || second["effect"] != "deny" {
+		t.Fatalf("guardrail must still add its execute deny: %#v", perms[1])
 	}
 }
 
@@ -154,11 +170,33 @@ func TestMergeOpencodeV2AppendsAskWhenOperatorHasOtherRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	perms, _ := readDoc(t, path)["permissions"].([]any)
-	if len(perms) != 2 {
-		t.Fatalf("permissions = %#v, want the operator rule plus guardrail's ask", perms)
+	if len(perms) != 3 {
+		t.Fatalf("permissions = %#v, want the operator rule plus guardrail's two rules", perms)
 	}
 	if perms[0].(map[string]any)["action"] != "shell" {
 		t.Fatal("operator rule must keep its position")
+	}
+	if perms[1].(map[string]any)["action"] != "external_directory" || perms[2].(map[string]any)["action"] != "execute" {
+		t.Fatalf("guardrail's rules must follow in generated order: %#v", perms)
+	}
+}
+
+// The operator's execute rule decides whether Code Mode exists for them;
+// guardrail appends nothing beside it (V2 resolves the last matching rule).
+func TestMergeOpencodeV2LeavesOperatorExecuteRuleAlone(t *testing.T) {
+	path := writeOpencodeDoc(t, `{"permissions":[{"action":"execute","resource":"*","effect":"ask"}]}`)
+	if err := MergePlaneInto(path, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
+		t.Fatal(err)
+	}
+	perms, _ := readDoc(t, path)["permissions"].([]any)
+	if len(perms) != 2 {
+		t.Fatalf("permissions = %#v, want the operator's execute rule plus guardrail's external_directory ask", perms)
+	}
+	if perms[0].(map[string]any)["effect"] != "ask" || perms[0].(map[string]any)["action"] != "execute" {
+		t.Fatalf("operator's execute rule must keep its position: %#v", perms[0])
+	}
+	if perms[1].(map[string]any)["action"] != "external_directory" {
+		t.Fatalf("second rule = %#v, want guardrail's external_directory ask", perms[1])
 	}
 }
 
@@ -195,8 +233,8 @@ func TestRemovePlaneRestoresOperatorStateAfterV2Merge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if report.Removed != 2 {
-		t.Fatalf("removed %d entries, want 2 (plugins + permissions)", report.Removed)
+	if report.Removed != 3 {
+		t.Fatalf("removed %d entries, want 3 (plugins + two permission rules)", report.Removed)
 	}
 	if report.Fallback {
 		t.Fatal("removal should have used the manifest")
@@ -215,7 +253,7 @@ func TestRemovePlaneRestoresOperatorStateAfterV2Merge(t *testing.T) {
 // generated V2 entries and leaves the operator's alone.
 func TestRemovePlaneFallbackRemovesV2Entries(t *testing.T) {
 	manifestEnv(t)
-	path := writeOpencodeDoc(t, `{"plugins":["/opt/acme","/state/guardrail"],"permissions":[{"action":"external_directory","resource":"*","effect":"ask"},{"action":"shell","resource":"git push *","effect":"ask"}]}`)
+	path := writeOpencodeDoc(t, `{"plugins":["/opt/acme","/state/guardrail"],"permissions":[{"action":"external_directory","resource":"*","effect":"ask"},{"action":"execute","resource":"*","effect":"deny"},{"action":"shell","resource":"git push *","effect":"ask"}]}`)
 	report, err := RemovePlaneFromReporting(path, "opencode")
 	if err != nil {
 		t.Fatal(err)
@@ -243,11 +281,15 @@ func TestLegacyFloorFragmentIncludesV2Permissions(t *testing.T) {
 		t.Fatal("opencode legacy floor fragment missing")
 	}
 	perms, ok := frag["permissions"].([]any)
-	if !ok || len(perms) != 1 {
+	if !ok || len(perms) != 2 {
 		t.Fatalf("legacy floor fragment permissions = %#v", frag["permissions"])
 	}
 	rule, ok := perms[0].(map[string]any)
 	if !ok || rule["action"] != "external_directory" || rule["effect"] != "ask" {
 		t.Fatalf("legacy V2 permission rule = %#v", rule)
+	}
+	rule, ok = perms[1].(map[string]any)
+	if !ok || rule["action"] != "execute" || rule["effect"] != "deny" {
+		t.Fatalf("legacy V2 permission rule = %#v, want the execute deny", rule)
 	}
 }

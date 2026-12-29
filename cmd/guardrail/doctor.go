@@ -493,6 +493,7 @@ func printDoctor(stdout, stderr io.Writer) (int, int) {
 		}
 	}
 	problems += printOwnershipDrift(stdout)
+	problems += printOpencodeCodeMode(stdout)
 	problems += printEngineHealth(stdout)
 	problems += printSpawnProbe(stdout)
 	printOptInTiming(stdout)

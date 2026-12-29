@@ -24,14 +24,25 @@ func OpencodeConfig(pol *policy.Policy, pluginPath string) Fragment {
 	return Fragment{"plugin": []string{pluginPath}}
 }
 
-// OpencodeV2PermissionRules is the one permissions entry guardrail emits on
-// OpenCode 2. V2 allows `external_directory` by default where V1 asked before
-// accessing paths outside the project; this entry restores that host default.
-// It is not a declarative floor (ADR-0028 stands): the Engine still enforces
-// policy through the plugin, and nothing else is mirrored into the array.
+// OpencodeV2PermissionRules is the permissions entries guardrail emits on
+// OpenCode 2, in this order. Neither is a declarative floor (ADR-0028 stands):
+// the Engine still enforces policy through the plugin, and nothing else is
+// mirrored into the array.
+//
+//   - `external_directory` ask: V2 allows it by default where V1 asked
+//     before accessing paths outside the project; the entry restores that
+//     host default (ADR-0034 decision 4).
+//   - `execute` deny: a host-shaping entry (ADR-0042). It coincides with the
+//     Engine's deny, but its job is what only host configuration can do.
+//     OpenCode stops offering Code Mode when its permission policy denies
+//     `execute`, and lists Code Mode's tools, MCP tools included, as direct
+//     tools the plugin mediates; a program's JavaScript and fetch run
+//     outside per-call mediation. The entry also holds while the Engine is
+//     unreachable.
 func OpencodeV2PermissionRules() []any {
 	return []any{
 		map[string]any{"action": "external_directory", "resource": "*", "effect": "ask"},
+		map[string]any{"action": "execute", "resource": "*", "effect": "deny"},
 	}
 }
 

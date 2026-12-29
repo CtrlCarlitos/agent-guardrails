@@ -51,8 +51,9 @@ func TestGenConfigOpencodeMajor2WritesDirectoryAndNativeConfig(t *testing.T) {
 		t.Fatalf("plugins = %v, want the guardrail directory", m["plugins"])
 	}
 	perms, _ := m["permissions"].([]any)
-	if len(perms) != 1 || perms[0].(map[string]any)["action"] != "external_directory" {
-		t.Fatalf("permissions = %v, want the external_directory ask", m["permissions"])
+	if len(perms) != 2 || perms[0].(map[string]any)["action"] != "external_directory" || perms[0].(map[string]any)["effect"] != "ask" ||
+		perms[1].(map[string]any)["action"] != "execute" || perms[1].(map[string]any)["resource"] != "*" || perms[1].(map[string]any)["effect"] != "deny" {
+		t.Fatalf("permissions = %v, want the external_directory ask and the execute deny", m["permissions"])
 	}
 }
 
