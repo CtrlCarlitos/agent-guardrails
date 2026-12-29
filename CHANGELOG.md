@@ -7,6 +7,16 @@ explicitly in **Breaking** notes.
 ## Unreleased
 
 ### Plane Contract & Engine
+- **Turn Code Mode off at the host on OpenCode 2 so its tools, MCP tools included, are listed directly (#760, ADR-0042).**
+  `OpencodeV2PermissionRules` now emits `{"action":"execute","resource":"*","effect":"deny"}` beside the
+  `external_directory` ask, so OpenCode stops offering Code Mode and lists Code Mode tools as direct
+  tools the plugin mediates. The `execute` deny keeps `capability-deny` as its backstop: its reason is
+  `engine.OpencodeCodeModeReason`, and `denyNextStep` tells the agent to call the tool by its direct
+  name (`<server>_<tool>`). `guardrail doctor` prints `opencode code mode: off (execute denied)` or
+  `on; …` — a problem while on, since the ownership line cannot report an entry no manifest recorded —
+  and `doctor --coverage opencode --mcp` prints a `reachability:` line. An operator's own `execute`
+  rule is left alone and named. OpenCode's own Code Mode tools ask as unknown until #761.
+
 - **Contract OpenCode's Code Mode `execute` tool under `CapabilityDeny` (#748).**
   `opencodeTools` now classifies `execute` as `policy.CapabilityDeny` instead
   of falling through to `unknown-native-tool`, and `Evaluate` explains that

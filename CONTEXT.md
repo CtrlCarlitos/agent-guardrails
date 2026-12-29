@@ -91,6 +91,12 @@ enforced when the Engine is unavailable; Codex has a limited native command-esca
 Antigravity has no Declarative floor.
 _Avoid_: static rules, fallback policy
 
+**Host-shaping entry**:
+A Guardrail-owned permission entry in a plane's native configuration whose job is to change what
+the host offers, which only host configuration can do. It coincides with an Engine verdict but does
+not enforce it; the Engine does, at the call. OpenCode 2: the `execute` deny that turns Code Mode
+off. ADR-0042.
+
 **Recipe**:
 A P8 definition of per-edit and optional session-completion commands. Built-in
 Recipes match file extensions automatically. An Overlay enables the additive Odoo
