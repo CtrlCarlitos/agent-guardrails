@@ -6,6 +6,20 @@ explicitly in **Breaking** notes.
 
 ## Unreleased
 
+### Doctor & Engine
+- **Close the deferred minors from #762's branch review (#764).**
+  `guardrail doctor`'s own-rule Code Mode line now ends with "then run
+  guardrail setup so the manifest records it": an `execute` rule edited to
+  deny resource `*` matches what Guardrail generates, and it is the reconcile
+  re-enable that adopts it. `DriftLine`'s stale clause says what re-enabling
+  does (adopts entries that match current output, removes retired ones)
+  instead of "removes the retired floor". `engine.OpencodeCodeModeReason`
+  states the host's rule rather than a state the Engine cannot see (502 of
+  the 512-rune model-facing bound). `readOpencodeCodeMode`'s malformed
+  entries, the two recorded V2 permission entries and the unregistered
+  `--mcp` case are each pinned by a test that was watched failing under a
+  one-line mutation of the code it guards.
+
 ### Plane Contract & Engine
 - **Turn Code Mode off at the host on OpenCode 2 so its tools, MCP tools included, are listed directly (#760, ADR-0042).**
   `OpencodeV2PermissionRules` now emits `{"action":"execute","resource":"*","effect":"deny"}` beside the
