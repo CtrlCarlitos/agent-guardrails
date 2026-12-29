@@ -124,3 +124,27 @@ func printOpencodeCodeMode(stdout io.Writer) int {
 	}
 	return 0
 }
+
+// opencodeCodeModeReachability is the `--coverage opencode --mcp` line saying
+// how the listed tools are reached. ok is false when there is nothing to
+// report: not OpenCode 2, the plane not registered, or a configuration with
+// no permissions array. An empty configPath means the plane configuration.
+func opencodeCodeModeReachability(configPath string) (line string, ok bool) {
+	if !opencodeCodeModeReportable() {
+		return "", false
+	}
+	if configPath == "" {
+		var err error
+		if configPath, err = planeConfigPath("opencode"); err != nil {
+			return "", false
+		}
+	}
+	mode, _, _ := readOpencodeCodeMode(configPath)
+	switch mode {
+	case opencodeCodeModeOff:
+		return "reachability: listed directly (Code Mode off)", true
+	case opencodeCodeModeOnNoRule, opencodeCodeModeOnOwnRule:
+		return "reachability: only through execute, which Guardrail denies; see guardrail doctor", true
+	}
+	return "", false
+}

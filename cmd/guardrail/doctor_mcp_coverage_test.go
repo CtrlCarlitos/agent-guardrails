@@ -94,3 +94,57 @@ func TestDoctorMCPFlagCombinations(t *testing.T) {
 		t.Errorf("codex --mcp without --schema: exit %d; stderr %q", code, errb.String())
 	}
 }
+
+// #760: OpenCode 2 lists an MCP server's tools only through Code Mode's
+// `execute`, which Guardrail denies. The coverage output says how the listed
+// tools are reached.
+func TestDoctorMCPCoverageReportsOpencodeReachability(t *testing.T) {
+	fakeMCPLister(t, map[string][]string{"serena": {"find_symbol"}})
+	codeModeSandbox(t)
+	for _, tc := range []struct{ perms, want string }{
+		{`[{"action":"execute","resource":"*","effect":"deny"}]`, "reachability: listed directly (Code Mode off)"},
+		{`[{"action":"external_directory","resource":"*","effect":"ask"}]`, "reachability: only through execute, which Guardrail denies; see guardrail doctor"},
+	} {
+		cfg := writeConfig(t, "opencode.json", `{"mcp":{"servers":{"serena":{"type":"local","command":["uvx"]}}},"permissions":`+tc.perms+`}`)
+		var out, errb bytes.Buffer
+		if code := run([]string{"doctor", "--coverage", "opencode", "--mcp", "--config", cfg}, strings.NewReader(""), &out, &errb); code != 0 {
+			t.Errorf("permissions %s: exit %d, want 0:\n%s%s", tc.perms, code, out.String(), errb.String())
+		}
+		if !strings.Contains(out.String(), tc.want) {
+			t.Errorf("permissions %s: output lacks %q:\n%s", tc.perms, tc.want, out.String())
+		}
+	}
+}
+
+func TestDoctorMCPCoverageOmitsReachabilityWhenItCannotKnow(t *testing.T) {
+	// A sandbox, so the registration check reads no real home.
+	sandboxHome(t)
+	fakeMCPLister(t, map[string][]string{"serena": {"find_symbol"}})
+	body := `{"mcp":{"servers":{"serena":{"type":"local","command":["uvx"]}}},"permissions":[{"action":"execute","resource":"*","effect":"deny"}]}`
+	// OpenCode 1 and an unprobeable binary have no Code Mode line to print.
+	for _, major := range []struct {
+		output string
+		err    bool
+	}{{"1.19.5\n", false}, {"", true}} {
+		useOpencodeMajor(t, major.output, major.err)
+		var out, errb bytes.Buffer
+		run([]string{"doctor", "--coverage", "opencode", "--mcp", "--config", writeConfig(t, "opencode.json", body)}, strings.NewReader(""), &out, &errb)
+		if strings.Contains(out.String(), "reachability:") {
+			t.Errorf("major %q: a reachability line was printed:\n%s", major.output, out.String())
+		}
+	}
+	// OpenCode 2 with the plane not registered: the registration line owns it.
+	useOpencodeMajor(t, "opencode v2.4.3\n", false)
+	var out, errb bytes.Buffer
+	run([]string{"doctor", "--coverage", "opencode", "--mcp", "--config", writeConfig(t, "opencode.json", body)}, strings.NewReader(""), &out, &errb)
+	if strings.Contains(out.String(), "reachability:") {
+		t.Errorf("unregistered plane printed a reachability line:\n%s", out.String())
+	}
+	// Another plane never prints it.
+	useOpencodeMajor(t, "opencode v2.4.3\n", false)
+	out.Reset()
+	run([]string{"doctor", "--coverage", "claude", "--mcp", "--config", writeConfig(t, "claude.json", `{"mcpServers":{"serena":{"command":"uvx"}}}`)}, strings.NewReader(""), &out, &errb)
+	if strings.Contains(out.String(), "reachability:") {
+		t.Errorf("claude printed a reachability line:\n%s", out.String())
+	}
+}
