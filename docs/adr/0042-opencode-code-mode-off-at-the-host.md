@@ -106,13 +106,14 @@ calls it stale, and it is the reconcile re-enable (which setup performs for
 a registered plane) that adopts it. A plain re-merge changes nothing and
 records nothing.
 
-Adoption has a cost, which the line and the runbook name: a recorded rule
-carries no prior, so `plane disable opencode` removes it with Guardrail's
-own entries rather than restoring the operator's earlier rule (ADR-0028
-amendment 1: removal restores a recorded prior, and an adopted entry has
-none). Whether an adopted entry should survive a disable is #766; until it
-is decided, an operator who wants to keep their rule across a disable re-adds
-it afterwards.
+Adoption has a cost, which the line and the runbook name: a recorded rule is
+Guardrail's, and `plane disable opencode` removes it with Guardrail's own
+entries. Nothing brings the operator's earlier rule back: removal drops a
+recorded `permissions` element outright (ADR-0028 amendment 1 restores
+priors for keyed entries, not array elements), and an adopted element has
+no prior in any case. Whether an adopted entry should survive a disable is
+#766; until it is decided, an operator who wants to keep their rule across
+a disable re-adds it afterwards.
 
 **5. Limits, recorded rather than implied.**
 

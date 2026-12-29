@@ -12,8 +12,9 @@ explicitly in **Breaking** notes.
   guardrail setup so the manifest records it (once recorded, the rule goes
   with Guardrail's own on plane disable)": an `execute` rule edited to
   deny resource `*` matches what Guardrail generates, it is the reconcile
-  re-enable that adopts it, and an adopted rule has no prior to restore
-  (#766). `DriftLine`'s stale clause says what an approved re-enabling
+  re-enable that adopts it, and `plane disable` then removes it with
+  Guardrail's own entries (#766). `DriftLine`'s stale clause says what an
+  approved re-enabling
   does (adopts entries that match current output, removes retired ones)
   instead of "removes the retired floor". `engine.OpencodeCodeModeReason`
   states the host's rule rather than a state the Engine cannot see (502 of
