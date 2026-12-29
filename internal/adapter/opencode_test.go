@@ -339,6 +339,20 @@ func TestParseOpencodeExecuteIsContractedAsDenyCapability(t *testing.T) {
 	if v.Decision != policy.Deny || v.RuleID != "capability-deny" || v.Reason != engine.OpencodeCodeModeReason {
 		t.Fatalf("Evaluate(execute) = %+v, want deny/capability-deny with the Code Mode reason", v)
 	}
+	// #764 (M1): the Engine cannot see the host's configuration, so the
+	// reason states the host's rule rather than a state that may not hold
+	// on this backstop path; denyNextStep carries the "if it is not listed"
+	// hedge.
+	for _, want := range []string{"Code Mode", "when its permissions deny execute", "direct tools"} {
+		if !strings.Contains(v.Reason, want) {
+			t.Errorf("reason lacks %q: %q", want, v.Reason)
+		}
+	}
+	for _, claim := range []string{"Guardrail turns Code Mode off", "are listed as direct tools"} {
+		if strings.Contains(v.Reason, claim) {
+			t.Errorf("reason claims the host's current state (%q), which the Engine cannot see: %q", claim, v.Reason)
+		}
+	}
 }
 
 func TestWindowsOpencodeBashSetsShellPowerShell(t *testing.T) {

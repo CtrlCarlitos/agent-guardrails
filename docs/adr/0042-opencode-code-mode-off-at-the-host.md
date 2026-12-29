@@ -69,11 +69,12 @@ mediates each call. It also holds while the Engine is unreachable. Nothing
 else is mirrored into `permissions`; ADR-0028 stands.
 
 **2. The Engine's `execute` deny stays as the backstop.** Its reason
-(`engine.OpencodeCodeModeReason`) states the diagnosis, and `denyNextStep`
+(`engine.OpencodeCodeModeReason`) states the diagnosis and the host's rule,
+never the host's state, which the Engine cannot see (#764); `denyNextStep`
 names the route this plane does offer: call the tool by its direct name
 (`<server>_<tool>`); if it is not listed, run `guardrail doctor` and tell the
 operator what it prints. The two compose within the 512-rune model-facing
-bound (506 runes with the minimal report tail, measured 2026-12-28).
+bound (502 runes with the minimal report tail, measured 2026-12-29).
 
 **3. `doctor` reports the state from the plane configuration's global
 `permissions` array.** The last `execute` rule decides, and only

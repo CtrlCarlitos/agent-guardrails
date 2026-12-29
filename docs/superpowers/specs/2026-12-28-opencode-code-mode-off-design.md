@@ -127,13 +127,13 @@ denial has two parts, because model-facing guidance is capped at 512 runes
 (`maxModelFacingRunes`) and the generic `capability-deny` next step would
 push a longer reason into middle-elision:
 
-The exported constant `engine.OpencodeCodeModeReason`, true whether or not
-the host entry is written:
+The exported constant `engine.OpencodeCodeModeReason`, stating the host's
+rule rather than its state, since the Engine cannot see whether the host
+entry is written (#764):
 
 > OpenCode Code Mode (execute) is denied: a program's JavaScript and fetch
-> run outside per-call Guardrail mediation. Guardrail turns Code Mode off
-> on this plane, so its tools, MCP tools included, are listed as direct
-> tools
+> run outside per-call Guardrail mediation. OpenCode lists Code Mode tools,
+> MCP tools included, as direct tools when its permissions deny execute
 
 And the next step `denyNextStep` returns for exactly that rule ID and
 reason:
@@ -142,8 +142,8 @@ reason:
 > instead; if it is not listed, run guardrail doctor and tell the operator
 > what it prints; then continue.
 
-The two compose to 506 runes with the minimal report tail (measured
-2026-12-28).
+The two compose to 502 runes with the minimal report tail (measured
+2026-12-29).
 
 ### 3. Doctor — `cmd/guardrail`
 
