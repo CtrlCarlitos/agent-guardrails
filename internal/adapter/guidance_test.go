@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/CtrlCarlitos/agent-guardrails/internal/engine"
 	"github.com/CtrlCarlitos/agent-guardrails/internal/policy"
 )
 
@@ -43,6 +44,12 @@ func TestGuidanceDenyIsActionablePerRule(t *testing.T) {
 		{
 			ruleID: "capability-deny",
 			wants:  []string{"outside the Guardrail boundary on this plane", "Do not retry it", "in-session tools", "tell the operator", "continue"},
+		},
+		{
+			// #760: the Code Mode deny names the route this plane does offer.
+			ruleID: "capability-deny",
+			reason: engine.OpencodeCodeModeReason,
+			wants:  []string{"Do not retry execute", "<server>_<tool>", "guardrail doctor", "continue"},
 		},
 		{
 			ruleID: "capability-delegation-unverified",
@@ -128,6 +135,28 @@ func TestGuidanceDenyIsActionablePerRule(t *testing.T) {
 				t.Errorf("%s: Guidance() = %q, missing %q", tc.ruleID, got, want)
 			}
 		}
+	}
+}
+
+// The Code Mode deny carries its own next step, and both must reach the
+// model whole: an oversized reason is elided in the middle (#616), which
+// would drop the route the plane does offer.
+func TestOpencodeCodeModeDenyGuidanceFitsTheModelBudget(t *testing.T) {
+	tc, err := ParseOpencode(strings.NewReader(`{"session_id":"s1","event":"pre","tool":"execute","cwd":"/repo","arguments":{"code":"return 1"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := modelDeny(engine.Evaluate(tc, &policy.Policy{}))
+	for _, want := range []string{engine.OpencodeCodeModeReason, "<server>_<tool>", "guardrail doctor", "capability-deny"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("model-facing deny lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "…") || strings.Contains(got, "[...]") {
+		t.Errorf("the deny was elided:\n%s", got)
+	}
+	if n := len([]rune(got)); n > maxModelFacingRunes {
+		t.Errorf("model-facing deny is %d runes, cap %d", n, maxModelFacingRunes)
 	}
 }
 

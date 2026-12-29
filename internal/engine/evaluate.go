@@ -101,6 +101,11 @@ func escalatedReason(tc ToolCall, origin string) string {
 // long command cannot push the rule ID past the model-facing bound.
 const maxInlineHandoffRunes = 48
 
+// OpencodeCodeModeReason denies OpenCode's Code Mode `execute` tool. The
+// adapter keys this denial's next step on it (denyNextStep). The program's
+// tool calls are mediated; its JavaScript and fetch are not (ADR-0042).
+const OpencodeCodeModeReason = "OpenCode Code Mode (execute) is denied: a program's JavaScript and fetch run outside per-call Guardrail mediation. Guardrail turns Code Mode off on this plane, so its tools, MCP tools included, are listed as direct tools"
+
 func evaluateVerdict(tc ToolCall, pol *policy.Policy) (out policy.Verdict) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -162,7 +167,7 @@ func evaluateVerdict(tc ToolCall, pol *policy.Policy) (out policy.Verdict) {
 			return policy.Verdict{
 				Decision: policy.Deny,
 				RuleID:   "capability-deny",
-				Reason:   "OpenCode Code Mode (execute) runs JavaScript that can invoke tools and fetch without per-call Guardrail mediation; call the tools directly instead",
+				Reason:   OpencodeCodeModeReason,
 			}
 		}
 		return policy.Verdict{Decision: policy.Deny, RuleID: "capability-deny", Reason: "native tool capability is unsupported"}

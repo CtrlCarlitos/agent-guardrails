@@ -117,6 +117,10 @@ func denyNextStep(v policy.Verdict) string {
 	if v.RuleID == "P5.self-config" && (v.Reason == engine.NightMentionReason || v.Reason == engine.SelfControlMentionReason) {
 		return "Only a mention was seen, but interpreter input cannot be inspected. Put this content in the file with the Write or Edit tool instead of a shell literal, then continue."
 	}
+	// #760: the OpenCode Code Mode deny names the route this plane does offer.
+	if v.RuleID == "capability-deny" && v.Reason == engine.OpencodeCodeModeReason {
+		return "Do not retry execute. Call the tool by its direct name (<server>_<tool>) instead; if it is not listed, run guardrail doctor and tell the operator what it prints; then continue."
+	}
 	switch v.RuleID {
 	case "P4.secret-in-text":
 		return "The secret-tier path was mentioned in the command's text, not accessed. Content like this belongs in the file, not a shell literal: write it with the Write or Edit tool, then continue."

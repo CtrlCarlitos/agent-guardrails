@@ -336,8 +336,8 @@ func TestParseOpencodeExecuteIsContractedAsDenyCapability(t *testing.T) {
 		t.Fatalf("execute capability = %q, want %q", tc.Capability, policy.CapabilityDeny)
 	}
 	v := engine.Evaluate(tc, &policy.Policy{})
-	if v.Decision != policy.Deny || v.RuleID != "capability-deny" || !strings.Contains(v.Reason, "Code Mode") {
-		t.Fatalf("Evaluate(execute) = %+v, want deny/capability-deny mentioning Code Mode", v)
+	if v.Decision != policy.Deny || v.RuleID != "capability-deny" || v.Reason != engine.OpencodeCodeModeReason {
+		t.Fatalf("Evaluate(execute) = %+v, want deny/capability-deny with the Code Mode reason", v)
 	}
 }
 
