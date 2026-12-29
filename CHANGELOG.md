@@ -9,9 +9,11 @@ explicitly in **Breaking** notes.
 ### Doctor & Engine
 - **Close the deferred minors from #762's branch review (#764).**
   `guardrail doctor`'s own-rule Code Mode line now ends with "then run
-  guardrail setup so the manifest records it": an `execute` rule edited to
-  deny resource `*` matches what Guardrail generates, and it is the reconcile
-  re-enable that adopts it. `DriftLine`'s stale clause says what re-enabling
+  guardrail setup so the manifest records it (once recorded, the rule goes
+  with Guardrail's own on plane disable)": an `execute` rule edited to
+  deny resource `*` matches what Guardrail generates, it is the reconcile
+  re-enable that adopts it, and an adopted rule has no prior to restore
+  (#766). `DriftLine`'s stale clause says what an approved re-enabling
   does (adopts entries that match current output, removes retired ones)
   instead of "removes the retired floor". `engine.OpencodeCodeModeReason`
   states the host's rule rather than a state the Engine cannot see (502 of

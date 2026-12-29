@@ -74,7 +74,7 @@ never the host's state, which the Engine cannot see (#764); `denyNextStep`
 names the route this plane does offer: call the tool by its direct name
 (`<server>_<tool>`); if it is not listed, run `guardrail doctor` and tell the
 operator what it prints. The two compose within the 512-rune model-facing
-bound (502 runes with the minimal report tail, measured 2026-12-29).
+bound (502 runes with the minimal report tail, measured 2026-12-28).
 
 **3. `doctor` reports the state from the plane configuration's global
 `permissions` array.** The last `execute` rule decides, and only
@@ -93,7 +93,9 @@ The repair the line names is real. `setupEnableReason`, which gates
 re-enable for a registered OpenCode 2 in the no-rule state: an entry no
 manifest recorded is invisible to every other check. It owes nothing once
 the deny is written, or beside an `execute` rule of the operator's own,
-where the merge would change nothing.
+where the merge would change nothing. One exception, which decision 4
+describes: an operator rule edited to Guardrail's exact shape becomes an
+unclaimed match and is owed a re-enable.
 
 **4. The merge rule stands.** An operator's own `execute` rule wins: nothing
 is appended beside it, reordered or overwritten. Doctor names the rule and
@@ -103,6 +105,14 @@ Guardrail generates while no manifest records it, so the ownership line
 calls it stale, and it is the reconcile re-enable (which setup performs for
 a registered plane) that adopts it. A plain re-merge changes nothing and
 records nothing.
+
+Adoption has a cost, which the line and the runbook name: a recorded rule
+carries no prior, so `plane disable opencode` removes it with Guardrail's
+own entries rather than restoring the operator's earlier rule (ADR-0028
+amendment 1: removal restores a recorded prior, and an adopted entry has
+none). Whether an adopted entry should survive a disable is #766; until it
+is decided, an operator who wants to keep their rule across a disable re-adds
+it afterwards.
 
 **5. Limits, recorded rather than implied.**
 

@@ -103,7 +103,8 @@ func formatOpencodeCodeMode(mode opencodeCodeMode, effect, resource string) (lin
 	case opencodeCodeModeOnOwnRule:
 		return fmt.Sprintf("opencode code mode: on; your own execute rule (%s, resource %s) decides and Guardrail leaves it alone; "+
 			"Code Mode tools and MCP tools are reachable only through execute, which Guardrail denies. "+
-			"To turn Code Mode off, make that rule deny execute for resource *, then run guardrail setup so the manifest records it",
+			"To turn Code Mode off, make that rule deny execute for resource *, then run guardrail setup so the manifest records it "+
+			"(once recorded, the rule goes with Guardrail's own on plane disable)",
 			safetext.SingleLine(effect), safetext.SingleLine(resource)), true, true
 	}
 	return "", false, false

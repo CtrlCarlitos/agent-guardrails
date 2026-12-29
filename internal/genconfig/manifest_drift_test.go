@@ -109,7 +109,7 @@ func TestDriftReportsStaleGuardrailEntries(t *testing.T) {
 	// Re-enabling adopts an entry that matches current output; it removes
 	// only retired ones. The line must not promise removal of the entry
 	// the operator is looking at (#764, M2).
-	if got := DriftLine("opencode", report); !strings.Contains(got, "re-enabling adopts those that match current output and removes retired ones") || strings.Contains(got, "removes the retired floor") {
+	if got := DriftLine("opencode", report); !strings.Contains(got, "an approved re-enabling adopts those that match current output and removes retired ones") || strings.Contains(got, "removes the retired floor") {
 		t.Errorf("the stale clause misdescribes what re-enabling does: %q", got)
 	}
 }

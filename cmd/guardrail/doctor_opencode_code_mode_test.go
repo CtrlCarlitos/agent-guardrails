@@ -23,7 +23,8 @@ const opencodeCodeModeOnNoRuleLine = "opencode code mode: on; Code Mode tools an
 func opencodeCodeModeOwnRuleLine(effect, resource string) string {
 	return "opencode code mode: on; your own execute rule (" + effect + ", resource " + resource + ") decides and Guardrail leaves it alone; " +
 		"Code Mode tools and MCP tools are reachable only through execute, which Guardrail denies. " +
-		"To turn Code Mode off, make that rule deny execute for resource *, then run guardrail setup so the manifest records it"
+		"To turn Code Mode off, make that rule deny execute for resource *, then run guardrail setup so the manifest records it " +
+		"(once recorded, the rule goes with Guardrail's own on plane disable)"
 }
 
 // codeModeSandbox enables Guardrail on a detected OpenCode 2 in a sandbox
@@ -201,15 +202,15 @@ func forgetRecordedExecuteDeny(t *testing.T) {
 	}
 }
 
-// deletePlanePermissions removes the permissions key from the plane
-// configuration, leaving every other key alone.
-func deletePlanePermissions(t *testing.T, path string) {
+// deletePlaneKey removes one key from the plane configuration, leaving
+// every other key alone.
+func deletePlaneKey(t *testing.T, path, key string) {
 	t.Helper()
 	doc, err := genconfig.ReadJSONObject(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	delete(doc, "permissions")
+	delete(doc, key)
 	raw, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		t.Fatal(err)
@@ -223,7 +224,7 @@ func deletePlanePermissions(t *testing.T, path string) {
 // offers Code Mode exactly as one with no execute rule does.
 func TestDoctorOpencodeCodeModeOnWithoutPermissionsKey(t *testing.T) {
 	path := codeModeSandbox(t)
-	deletePlanePermissions(t, path)
+	deletePlaneKey(t, path, "permissions")
 	assertCodeModeLine(t, path, "", 1, opencodeCodeModeOnNoRuleLine)
 }
 
@@ -272,10 +273,13 @@ func TestSetupEnableReasonOwesNothingForOffOrAnOperatorsExecuteRule(t *testing.T
 	})
 }
 
-// The own-rule line's advice is a real repair. Once the operator's rule
-// denies execute for resource *, doctor reads off, setup owes a re-enable
-// because the edited rule now matches generated output and no manifest
-// records it, and that re-enable adopts the rule instead of removing it.
+// The own-rule line's advice is a real repair, and it has a cost the line
+// names. Once the operator's rule denies execute for resource *, doctor
+// reads off, but the rule now matches what Guardrail generates and no
+// manifest records it, so the ownership line calls it stale. `guardrail
+// setup` then submits a reconcile re-enable for the registered plane, which
+// adopts the rule: drift is clean afterwards. And an adopted rule goes with
+// Guardrail's own on `plane disable`, because it carries no prior.
 func TestDoctorOpencodeCodeModeOwnRuleAdviceEndsRecordedAndOff(t *testing.T) {
 	path := codeModeSandbox(t)
 	forgetRecordedExecuteDeny(t)
@@ -290,26 +294,51 @@ func TestDoctorOpencodeCodeModeOwnRuleAdviceEndsRecordedAndOff(t *testing.T) {
 	const ownDeny = `[{"action":"external_directory","resource":"*","effect":"ask"},{"action":"execute","resource":"*","effect":"deny"}]`
 	writePlanePermissions(t, path, ownDeny)
 	assertCodeModeLine(t, path, "", 0, opencodeCodeModeOffLine)
-	reason, err := setupEnableReason("opencode")
-	if err != nil || reason == "" {
-		t.Fatalf("after the edit: reason = %q, %v; want the re-enable that records the rule", reason, err)
+	if report, err := planeOwnershipDrift("opencode"); err != nil || len(report.Stale) != 1 {
+		t.Fatalf("after the edit: stale = %v, %v; want the edited rule unclaimed", report.Stale, err)
 	}
-	// `guardrail setup` and `plane enable` re-enable a registered plane in
-	// reconcile mode (reconcile_ownership in the approval request); that is
-	// the merge which adopts an entry the operator now shares with Guardrail.
-	if err := enablePlaneIntegrationMode("opencode", true, false); err != nil {
-		t.Fatal(err)
+
+	// `guardrail setup` submits a reconcile re-enable for the registered
+	// plane, and nothing else: that is the merge which adopts the rule.
+	useInstalledPlanes(t, "opencode")
+	useTransport(t, []string{"approved"})
+	stubSetupGates(t, false, 0, 0)
+	seen := countSubmits(t)
+	code, out, errb := runSetup(t, "--planes", "opencode")
+	if code != 0 {
+		t.Fatalf("setup: exit = %d; stdout=%q stderr=%q", code, out, errb)
+	}
+	if len(*seen) != 1 || (*seen)[0].Action != "plane-enable" || (*seen)[0].Parameters["reconcile_ownership"] != "opencode" {
+		t.Fatalf("setup submitted %d request(s); want one plane-enable with reconcile_ownership=opencode: %+v", len(*seen), *seen)
 	}
 	if reason, err := setupEnableReason("opencode"); err != nil || reason != "" {
-		t.Fatalf("after the re-enable: reason = %q, %v; want none", reason, err)
+		t.Fatalf("after setup: reason = %q, %v; want none", reason, err)
 	}
 	doc, err := genconfig.ReadJSONObject(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	perms, _ := doc["permissions"].([]any)
-	if len(perms) != 2 || perms[1].(map[string]any)["effect"] != "deny" {
-		t.Fatalf("the re-enable must adopt the operator's deny rule, not remove it: %#v", perms)
+	if len(perms) != 2 {
+		t.Fatalf("setup must adopt the operator's deny rule, not remove it: %#v", perms)
+	}
+	if rule, ok := perms[1].(map[string]any); !ok || rule["action"] != "execute" || rule["effect"] != "deny" {
+		t.Fatalf("the adopted rule must still be the operator's execute deny: %#v", perms[1])
+	}
+
+	// The cost: an adopted rule is Guardrail's now, and disable takes it.
+	if _, err := genconfig.RemovePlaneFromReporting(path, "opencode"); err != nil {
+		t.Fatal(err)
+	}
+	doc, err = genconfig.ReadJSONObject(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	perms, _ = doc["permissions"].([]any)
+	for _, entry := range perms {
+		if rule, ok := entry.(map[string]any); ok && rule["action"] == "execute" {
+			t.Fatalf("an adopted execute rule must go with Guardrail's entries on disable; found %#v", perms)
+		}
 	}
 }
 
