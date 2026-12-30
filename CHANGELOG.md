@@ -16,11 +16,14 @@ explicitly in **Breaking** notes.
   on a host whose entries predate it, does not count. `applyManifestRemoval`
   leaves a marked entry in place and counts it in `RemovalReport.LeftAdopted`,
   and `DriftFor` no longer reports a marked entry the operator changed as
-  missing or edited. An entry Guardrail appended is never marked; with no
+  missing or edited. An entry Guardrail appended is never marked, and a
+  marked record ends when the operator removes its entry, so a rule a later
+  merge appends in its place is Guardrail's; with no
   manifest, or none for that container, adoption stays unmarked (#521); the
   no-manifest fallback and `manifestVersion` are unchanged. `guardrail
   doctor`'s own-rule Code Mode line ends "(plane disable leaves it in place)"
-  when the manifest covers the rules, and says so when it does not.
+  when the next setup would record that very rule as the operator's, and says
+  so when it would not.
 
 ### Doctor & Engine
 - **Close the deferred minors from #762's branch review (#764).**

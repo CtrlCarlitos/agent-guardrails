@@ -86,8 +86,9 @@ Measured 2026-12-29 against main `8e6e8bf`.
   - no entry for that identity is already recorded — neither among the live
     recorded entries nor in this merge's diff;
   - the manifest for this document already records an entry in that
-    container (`AdoptionMarksContainer`). Guardrail was recording there, so
-    an unclaimed entry appeared without it.
+    container (`AdoptionOutcome`, which doctor also asks about the very rule
+    the advice produces). Guardrail was recording there, so an unclaimed
+    entry appeared without it.
   Otherwise adoption records the entry unmarked: with no manifest, or with
   one that records nothing there. A manifest that records nothing is what a
   plain merge writes on a host whose entries predate the record, and those
@@ -113,11 +114,11 @@ Measured 2026-12-29 against main `8e6e8bf`.
 - `guardrail doctor`'s own-rule Code Mode line ends: "To turn Code Mode off,
   make that rule deny execute for resource *, then run guardrail setup so
   the manifest records it as yours (plane disable leaves it in place)" when
-  the manifest already records a permission rule, and "… so the manifest
-  records it (no manifest covers these rules yet, so it is recorded as
-  Guardrail's and plane disable takes it)" otherwise. Both texts come from
-  `AdoptionMarksContainer`, the adoption's own predicate, so the line and
-  the mark cannot disagree.
+  the next setup would record that rule as the operator's, and "… so the
+  manifest records it (it is recorded as Guardrail's this time, so plane
+  disable takes it)" otherwise. Both texts come from `AdoptionOutcome`,
+  asked about the very rule the advice produces, so the line and the mark
+  cannot disagree.
 - ADR-0042 decision 4's cost paragraph is rewritten: setup records the rule
   as the operator's; disable leaves it.
 - A new ADR amends ADR-0028 amendment 1: an adopted entry keeps its

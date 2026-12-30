@@ -49,8 +49,9 @@ Facts, measured 2026-12-29 against main `8e6e8bf`:
 2. **When it is set.** Only when no entry for that identity is already
    recorded, and the manifest for that same document already records an
    entry in that container. Guardrail was recording there, so an unclaimed
-   entry appeared without it: the operator had it first.
-   `AdoptionMarksContainer` is the one predicate; doctor uses it too.
+   entry appeared without it: the operator had it first. Doctor asks
+   `AdoptionOutcome` about the very rule its advice produces, because an
+   entry already on record keeps the mark it has.
 3. **When it is not.** With no manifest before the merge, or one that
    records nothing in that container, adoption records the entry unmarked.
    A manifest that records nothing is what a plain merge writes on a host
@@ -62,7 +63,10 @@ Facts, measured 2026-12-29 against main `8e6e8bf`:
    (found in branch review, 2026-12-29).
 4. **Guardrail's own entries are never marked.** An entry Guardrail appended
    is recorded through the diff; the adoption loop skips claimed identities;
-   and `mergeOwnership` carries the mark over the way it carries a prior.
+   and `mergeOwnership` carries the mark over the way it carries a prior. A
+   marked record whose entry was absent before a merge ends in that merge:
+   the operator removed theirs, and a rule the merge appends in its place
+   is Guardrail's.
 5. **Removal.** `applyManifestRemoval` leaves a marked entry in place,
    whatever its value is now, and counts it in `RemovalReport.LeftAdopted`.
 6. **Unchanged.** The no-manifest fallback, and `manifestVersion`: the field
@@ -86,9 +90,11 @@ Facts, measured 2026-12-29 against main `8e6e8bf`:
   not retroactive: an entry an earlier release adopted stays unmarked.
 - On a host with no manifest for the document, or one that records nothing
   in that container, adoption is unmarked and `plane disable` takes the
-  rule. `guardrail doctor`'s own-rule Code Mode line says which outcome to
-  expect: "(plane disable leaves it in place)", or "(no manifest covers these
-  rules yet, so it is recorded as Guardrail's and plane disable takes it)".
+  rule. The same holds when Guardrail's own deny is already on record and
+  the operator re-types it: the record is Guardrail's, and a reconcile
+  claims it rather than adopting it. `guardrail doctor`'s own-rule Code Mode
+  line says which outcome to expect: "(plane disable leaves it in place)",
+  or "(it is recorded as Guardrail's this time, so plane disable takes it)".
   ADR-0042 decision 4 and the runbook row carry the limit.
 - The promise holds for one disable. The first `plane disable` clears the
   manifest; with the record gone, the fallback removal takes the rule, as it
