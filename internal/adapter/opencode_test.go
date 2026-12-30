@@ -395,6 +395,23 @@ func TestParseOpencodeContractsTheHostsCodeModeTools(t *testing.T) {
 	}
 }
 
+// The External ask's reason names what the worktree and session tools
+// reach. It was written for MCP servers, schedulers and publications, and
+// since #761 it is also the reason a worktree removal or a session move is
+// shown.
+func TestOpencodeExternalAskReasonNamesAWorktree(t *testing.T) {
+	for _, tool := range []string{"opencode_worktree_create", "opencode_worktree_remove", "opencode_session_move"} {
+		tc, err := ParseOpencode(strings.NewReader(`{"session_id":"s1","event":"pre","tool":"` + tool + `","cwd":"/repo","arguments":{"x":"y"}}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		v := engine.Evaluate(tc, &policy.Policy{})
+		if v.Decision != policy.Ask || !strings.Contains(v.Reason, "worktree") {
+			t.Errorf("%s: reason %q does not say what this tool reaches", tool, v.Reason)
+		}
+	}
+}
+
 func TestWindowsOpencodeBashSetsShellPowerShell(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("Windows-only OpenCode pwsh shell check")

@@ -184,7 +184,7 @@ func evaluateVerdict(tc ToolCall, pol *policy.Policy) (out policy.Verdict) {
 			}
 		}
 		return policy.Verdict{Decision: policy.Ask, RuleID: "capability-external",
-			Reason: "this tool reaches outside the session (MCP server, scheduler, or publication) and its data flow cannot be verified"}
+			Reason: "this tool reaches outside the session (an MCP server, a scheduler, a publication, or a worktree or session location) and its data flow cannot be verified"}
 	case policy.CapabilityDelegation:
 		if delegationInheritsEnforcement(tc.Plane) {
 			return policy.Verdict{Decision: policy.Allow, RuleID: "delegation-inherited",

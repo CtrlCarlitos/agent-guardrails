@@ -59,6 +59,9 @@ explicitly in **Breaking** notes.
   are not in the table and still ask as `unknown-native-tool`. Under
   `unknown_tool_posture = "deny"` all fourteen were denied before, since
   the posture governs unclassified tools only; it no longer reaches them.
+  The `capability-external` reason names a worktree or session location
+  beside an MCP server, scheduler or publication: since #761 it is also the
+  reason a worktree removal or a session move is shown.
 - **Turn Code Mode off at the host on OpenCode 2 so its tools, MCP tools included, are listed directly (#760, ADR-0042).**
   `OpencodeV2PermissionRules` now emits `{"action":"execute","resource":"*","effect":"deny"}` beside the
   `external_directory` ask, so OpenCode stops offering Code Mode and lists Code Mode tools as direct
