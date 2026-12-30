@@ -87,27 +87,61 @@ function logPluginFailure(kind, tool, detail) {
 	} catch {}
 }
 
-// #763: event objects the V2 hook has been handed, so a pathless call can say
-// whether the host delivered the very same object before. A WeakSet holds no
-// reference; it only answers "seen?".
+// #763: the event and input objects the hooks have been handed, so a
+// pathless call can say whether an earlier call, pathless or not, carried
+// the same object. WeakSets hold no reference; they only answer "seen?".
 const seenEvents = new WeakSet();
+const seenInputs = new WeakSet();
+
+// trackSource remembers this call's event and input objects and reports
+// whether each was seen before. Called first thing in each hook, on every
+// call: the reuse a sighting needs to show is an object that an earlier
+// call already carried, and the earlier call had its path.
+function trackSource(source, input) {
+	const seen = (set, value) => {
+		try {
+			if (!value || typeof value !== "object") return false;
+			const had = set.has(value);
+			set.add(value);
+			return had;
+		} catch {
+			return false;
+		}
+	};
+	return { eventReused: seen(seenEvents, source), inputReused: seen(seenInputs, input) };
+}
 
 // logPathlessPathTool records a read, edit or write that arrived without a
 // path. The engine will deny it (capability-input-missing); this is the
 // evidence a sighting needs. Key names and shapes only: argument values can
-// hold secrets, and the failure log must never carry one.
-function logPathlessPathTool(tool, nativeArgs, source) {
-	let reused = false;
-	try {
-		if (source && typeof source === "object") {
-			reused = seenEvents.has(source);
-			seenEvents.add(source);
+// hold secrets, and the failure log must never carry one. Nothing here may
+// throw into the hook: a lazily populated input can refuse to be read, and
+// that refusal is itself recorded.
+function logPathlessPathTool(tool, nativeArgs, reuse) {
+	const safe = (fallback, read) => {
+		try {
+			return read();
+		} catch {
+			return fallback;
 		}
-	} catch {}
+	};
+	const isObject = nativeArgs !== null && typeof nativeArgs === "object";
 	const shape = nativeArgs === null ? "null" : Array.isArray(nativeArgs) ? "array" : typeof nativeArgs;
-	const keys = nativeArgs && typeof nativeArgs === "object" ? Object.keys(nativeArgs).sort().join(",") : "";
-	const pathType = nativeArgs && typeof nativeArgs === "object" ? typeof (nativeArgs.filePath ?? nativeArgs.path) : "n/a";
-	logPluginFailure("pathless", tool, `args=${shape} keys=[${keys}] path=${pathType} eventReused=${reused}`);
+	// Each part under its own guard: a readable key list is the most
+	// discriminating thing here, and must survive an unreadable path.
+	const keys = safe("<unreadable>", () => {
+		const names = isObject ? Object.keys(nativeArgs) : [];
+		// A key name is data, not prose: control characters would forge a
+		// line in the log.
+		return names.map((name) => String(name).replace(/[^\w.-]/g, "?")).sort().join(",");
+	});
+	const pathType = isObject
+		? safe("<unreadable>", () => {
+				const p = nativeArgs.filePath ?? nativeArgs.path;
+				return p === null ? "null" : typeof p;
+			})
+		: "n/a";
+	logPluginFailure("pathless", tool, `args=${shape} keys=[${keys}] path=${pathType} eventReused=${reuse.eventReused} inputReused=${reuse.inputReused}`);
 }
 
 // #530: explicit opt-in, including slow and failed calls. Keep only the last
@@ -376,7 +410,7 @@ async function trackHostApprovals(client) {
 // Go adapter parses cannot diverge between them. `tool` is the engine
 // contract name (V1-native); `nativeArgs` carries either major's arg
 // spellings (V1 read/edit/write use filePath, V2 uses path).
-function buildEnvelope(tool, nativeArgs, cwd, sessionID, callID, source) {
+function buildEnvelope(tool, nativeArgs, cwd, sessionID, callID, reuse) {
 	const args = nativeArgs ?? {};
 	const envelope = {
 		session_id: sessionID,
@@ -395,9 +429,15 @@ function buildEnvelope(tool, nativeArgs, cwd, sessionID, callID, source) {
 	if (tool === "bash") {
 		envelope.command = args.command;
 	} else if (["read", "edit", "write"].includes(tool)) {
-		const p = args.filePath ?? args.path;
+		// A lazily populated input can refuse to be read. That is recorded
+		// by the diagnostic below and judged by the engine; it must never
+		// throw from here (#763).
+		let p;
+		try {
+			p = args.filePath ?? args.path;
+		} catch {}
 		if (p) envelope.paths = [p];
-		else logPathlessPathTool(tool, nativeArgs, source);
+		else logPathlessPathTool(tool, nativeArgs, reuse);
 	} else if (tool === "grep") {
 		// grep with no path searches the CWD — project that (#132).
 		const p = args.path ?? ".";
@@ -458,13 +498,14 @@ export const GuardrailPlugin = async ({ directory, client }) => {
 	return {
 		"tool.execute.before": async (input, output) => {
 			const dispatchStarted = performance.now();
+			const reuse = trackSource(input, output?.args);
 			const envelope = buildEnvelope(
 				input.tool,
 				output.args ?? {},
 				directory,
 				input.sessionID ?? input.session_id,
 				input.callID,
-				input,
+				reuse,
 			);
 			const decision = await callGuardrail(envelope, dispatchStarted);
 			await deliverVerdict(decision, toast);
@@ -529,7 +570,8 @@ async function setup(ctx) {
 		const dispatchStarted = performance.now();
 		const nativeTool = event.tool;
 		const tool = V2_TOOL_NAMES[nativeTool] ?? nativeTool;
-		const envelope = buildEnvelope(tool, event.input, cwd, event.sessionID, event.id, event);
+		const reuse = trackSource(event, event.input);
+		const envelope = buildEnvelope(tool, event.input, cwd, event.sessionID, event.id, reuse);
 		const decision = await callGuardrail(envelope, dispatchStarted);
 		await deliverVerdict(decision, null);
 	});

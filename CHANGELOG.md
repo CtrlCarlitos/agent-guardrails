@@ -12,11 +12,16 @@ explicitly in **Breaking** notes.
   `filePath`), the engine denies it with `capability-input-missing` and the
   identical retry usually goes through, which left nothing to investigate.
   The plugin now writes one `pathless tool=<name>` line to
-  `plugin-failures.log`: the argument key names, the input's shape, the
-  path's type, and whether the host had delivered that same event object
-  before. Never a value. `TestOpencodePluginV2LogsAPathlessPathTool` drives
-  the V2 hook under node and checks the lines, including that argument values
-  stay out of the log.
+  `plugin-failures.log` when the call arrives: the argument key names, the
+  input's shape, the path's type, and whether an earlier call to the hook
+  carried the same event object (`eventReused`) or the same input object
+  (`inputReused`). Every call is remembered, pathless or not, so the reuse
+  the issue describes, an object that an earlier call carried with its path,
+  shows on the first pathless sighting. Never a value. An input that
+  refuses to be read is recorded as `<unreadable>` and still reaches the
+  engine: diagnostics do not change mediation.
+  `TestOpencodePluginV2LogsAPathlessPathTool` drives the V2 hook under node,
+  checks the lines, and checks that the engine was reached for every call.
 
 ### Ownership manifest
 - **An entry this release's reconcile adopts keeps its provenance: `plane disable` leaves it (#766, ADR-0043).**

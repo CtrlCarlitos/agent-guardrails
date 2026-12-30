@@ -15,7 +15,9 @@ import (
 // The plugin reads the path synchronously, at the top of the hook, so the
 // event arrived that way. Leave the evidence a sighting needs in the
 // plugin's failure log: the argument key names, the shape of the input, and
-// whether the host delivered the same event object before. Never a value.
+// whether an earlier call carried the same event or input object. Never a
+// value. And diagnostics must never break mediation: the engine is reached
+// for every call, whatever the input does when read.
 func TestOpencodePluginV2LogsAPathlessPathTool(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
@@ -41,7 +43,7 @@ const ctx = {
 await loaded.default.setup(ctx);
 async function fire(ev) {
   try { await hooks["execute.before"](ev); return "allowed"; }
-  catch (e) { return "threw"; }
+  catch (e) { return "threw: " + e.message; }
 }
 // A read with its path: nothing to report.
 console.log("READ=" + await fire({ tool: "read", input: { path: "/repo/a.txt" }, sessionID: "ses_1", id: "call_1" }));
@@ -49,11 +51,24 @@ console.log("READ=" + await fire({ tool: "read", input: { path: "/repo/a.txt" },
 // records what it saw.
 const ev = { tool: "edit", input: { oldString: "SECRETOLDVALUE", newString: "SECRETNEWVALUE" }, sessionID: "ses_1", id: "call_2" };
 console.log("EDIT=" + await fire(ev));
-// The same event object delivered again, as a reused object would be.
+// The same event object, and the same input object, delivered again.
 ev.id = "call_3";
 console.log("EDIT_AGAIN=" + await fire(ev));
+// A new event object carrying the input object an earlier call carried.
+console.log("SAME_INPUT=" + await fire({ tool: "edit", input: ev.input, sessionID: "ses_1", id: "call_4" }));
 // An edit whose input is empty.
-console.log("EDIT_EMPTY=" + await fire({ tool: "edit", input: {}, sessionID: "ses_1", id: "call_4" }));
+console.log("EDIT_EMPTY=" + await fire({ tool: "edit", input: {}, sessionID: "ses_1", id: "call_5" }));
+// A lazily populated input whose path throws when read, as a host that has
+// not filled it in yet might behave: the plugin must still reach the engine.
+const lazy = new Proxy({ oldString: "x", newString: "y" }, { get(target, key) { if (key === "path") throw new Error("lazy path"); return target[key]; } });
+console.log("EDIT_LAZY=" + await fire({ tool: "edit", input: lazy, sessionID: "ses_1", id: "call_6" }));
+// An edit that arrives with its path on an event object, then the same
+// object again with the path gone: the reuse the issue describes.
+const reused = { tool: "edit", input: { oldString: "a", newString: "b", path: "/repo/a.txt" }, sessionID: "ses_1", id: "call_7" };
+console.log("EDIT_PATHED=" + await fire(reused));
+delete reused.input.path;
+reused.id = "call_8";
+console.log("EDIT_REUSED=" + await fire(reused));
 `
 	var output strings.Builder
 	cmd := exec.Command(node, "--input-type=module", "--eval", runner, pluginPath)
@@ -65,9 +80,20 @@ console.log("EDIT_EMPTY=" + await fire({ tool: "edit", input: {}, sessionID: "se
 		t.Fatalf("plugin runner failed: %v\n%s", err, output.String())
 	}
 	got := output.String()
-	for _, want := range []string{"READ=threw", "EDIT=threw", "EDIT_AGAIN=threw", "EDIT_EMPTY=threw"} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("hook output lacks %q (the engine denies every call here):\n%s", want, got)
+	// Every call ends in the engine's own denial. A throw from anywhere else
+	// in the plugin would show up here as a different message.
+	for _, label := range []string{"READ", "EDIT", "EDIT_AGAIN", "SAME_INPUT", "EDIT_EMPTY", "EDIT_LAZY", "EDIT_PATHED", "EDIT_REUSED"} {
+		if !strings.Contains(got, label+"=threw: guardrail:") {
+			t.Errorf("%s did not end in the engine's denial:\n%s", label, got)
+		}
+	}
+	envelopes := readCapture(t, capture)
+	if len(envelopes) != 8 {
+		t.Fatalf("the engine must be reached for all 8 calls; captured %d:\n%s", len(envelopes), got)
+	}
+	for _, id := range []string{"call_2", "call_3", "call_4", "call_5", "call_6", "call_8"} {
+		if envelope := findEnvelope(t, envelopes, id); envelope["paths"] != nil {
+			t.Errorf("%s reached the engine with paths %#v; the calls above carry none", id, envelope["paths"])
 		}
 	}
 
@@ -81,17 +107,22 @@ console.log("EDIT_EMPTY=" + await fire({ tool: "edit", input: {}, sessionID: "se
 			pathless = append(pathless, line)
 		}
 	}
-	if len(pathless) != 3 {
-		t.Fatalf("want one pathless line per pathless edit, got %d:\n%s", len(pathless), raw)
+	if len(pathless) != 6 {
+		t.Fatalf("want one pathless line per pathless edit (calls 2 to 8, minus the pathed 7), got %d:\n%s", len(pathless), raw)
 	}
-	if !strings.Contains(pathless[0], "keys=[newString,oldString]") || !strings.Contains(pathless[0], "eventReused=false") {
-		t.Errorf("first line must name the keys and a fresh event:\n%s", pathless[0])
-	}
-	if !strings.Contains(pathless[1], "eventReused=true") {
-		t.Errorf("a redelivered event object must be reported as reused:\n%s", pathless[1])
-	}
-	if !strings.Contains(pathless[2], "keys=[]") {
-		t.Errorf("an empty input must show no keys:\n%s", pathless[2])
+	for _, tc := range []struct {
+		name, line, want string
+	}{
+		{"first", pathless[0], "keys=[newString,oldString] path=undefined eventReused=false inputReused=false"},
+		{"same event and input again", pathless[1], "eventReused=true inputReused=true"},
+		{"new event, same input", pathless[2], "eventReused=false inputReused=true"},
+		{"empty input", pathless[3], "keys=[] path=undefined"},
+		{"lazy input", pathless[4], "keys=[newString,oldString] path=<unreadable>"},
+		{"pathed, then pathless on the same object", pathless[5], "eventReused=true inputReused=true"},
+	} {
+		if !strings.Contains(tc.line, tc.want) {
+			t.Errorf("%s: line lacks %q:\n%s", tc.name, tc.want, tc.line)
+		}
 	}
 	if strings.Contains(string(raw), "SECRETOLDVALUE") || strings.Contains(string(raw), "SECRETNEWVALUE") {
 		t.Fatalf("argument values reached the failure log:\n%s", raw)
