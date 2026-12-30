@@ -354,11 +354,11 @@ func TestReconcileStaysUnmarkedAfterAPlainMergeOnAnUnrecordedHost(t *testing.T) 
 	}
 	assertAdopted(t, "execute", false)
 	assertAdopted(t, "external_directory", false)
-	// The adoption fragment carries the permission rules, not the V2 plugins
-	// entry (pre-existing, outside #766): two entries are adopted and taken.
+	// Everything the merge generates is adopted on this unrecorded host,
+	// the plugins entry included since #770: three entries, all Guardrail's.
 	report, err := RemovePlaneFromReporting(path, "opencode")
-	if err != nil || report.Fallback || report.LeftAdopted != 0 || report.Removed != 2 {
-		t.Fatalf("disable must take the adopted entries, Guardrail's here: %+v, %v", report, err)
+	if err != nil || report.Fallback || report.LeftAdopted != 0 || report.Removed != 3 {
+		t.Fatalf("disable must take every adopted entry, Guardrail's here: %+v, %v", report, err)
 	}
 }
 
