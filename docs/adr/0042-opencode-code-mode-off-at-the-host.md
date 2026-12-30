@@ -121,8 +121,14 @@ unclaimed once, until a reconcile adopts it again.
   Mode back for that agent; the hook backstop then denies `execute` there,
   as before this ADR.
 - OpenCode's own Code Mode tools (`opencode_*`, `automation_*`,
-  `generate_image`, `generate_video`) become direct tools and have no
-  contract entry: each asks as `unknown-native-tool`. Follow-up: #761.
+  `generate_image`, `generate_video`) become direct tools. At first they
+  had no contract entry and each asked as `unknown-native-tool`; #761
+  contracted fourteen of them, named as the host registers them at v2.4.3:
+  the schedulers, the generators, the worktree and session movers and
+  `opencode_read_mcp_resource` are `CapabilityExternal` (a per-call operator
+  ask, ADR-0018); `opencode_worktree_list`, `opencode_list_mcp_events` and
+  `opencode_list_mcp_resources` are `CapabilitySafeControl`. One the table
+  does not name still asks as unknown.
 - OpenCode 1 is unchanged.
 - Cost: every Code Mode tool's schema is listed in each request instead of
   one `execute` tool.
@@ -154,4 +160,5 @@ unclaimed once, until a reconcile adopts it again.
   through Guardrail. An `execute` allow rule of their own is left alone, the
   hook backstop still denies `execute`, and doctor says both.
 - ADR-0034 decision 3's Permissions cell now lists two entries.
-- OpenCode's own Code Mode tools ask until #761 contracts them.
+- OpenCode's own Code Mode tools are contracted by #761; one the table does
+  not name asks as unknown.

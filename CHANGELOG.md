@@ -42,6 +42,17 @@ explicitly in **Breaking** notes.
   one-line mutation of the code it guards.
 
 ### Plane Contract & Engine
+- **Contract OpenCode's own Code Mode tools, listed directly since #760 (#761).**
+  `opencodeTools` gains fourteen entries, named as the host registers them at
+  v2.4.3. `automation_create`, `automation_list`, `automation_pause`,
+  `automation_resume`, `automation_delete`, `generate_image`,
+  `generate_video`, `opencode_worktree_create`, `opencode_worktree_remove`,
+  `opencode_session_move` and `opencode_read_mcp_resource` are
+  `CapabilityExternal`: a per-call operator ask under `capability-external`
+  (ADR-0018), instead of an ask as an unclassified native tool.
+  `opencode_worktree_list`, `opencode_list_mcp_events` and
+  `opencode_list_mcp_resources` are `CapabilitySafeControl` and allow. A tool
+  missing from the table still asks as `unknown-native-tool`.
 - **Turn Code Mode off at the host on OpenCode 2 so its tools, MCP tools included, are listed directly (#760, ADR-0042).**
   `OpencodeV2PermissionRules` now emits `{"action":"execute","resource":"*","effect":"deny"}` beside the
   `external_directory` ask, so OpenCode stops offering Code Mode and lists Code Mode tools as direct
