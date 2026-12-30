@@ -7,6 +7,15 @@ explicitly in **Breaking** notes.
 ## Unreleased
 
 ### Ownership manifest
+- **A reconcile adopts what the merge writes, on every plane (#770).**
+  `recordOwnership` takes the merged `Fragment` and adopts from it before
+  the legacy list, which existed for Claude and OpenCode only. A cleared-state
+  Codex or Antigravity host used to end a reconcile with an empty manifest, a
+  clean ownership line and a `plane disable` that removed nothing; OpenCode
+  2's `plugins` entry was outside the list as well.
+  `TestReconcileAdoptsWhatTheMergeWritesOnEveryPlane` covers the four
+  planes: reconcile, clean drift, then a disable that removes what Guardrail
+  wrote and leaves the operator's entry.
 - **An entry this release's reconcile adopts keeps its provenance: `plane disable` leaves it (#766, ADR-0043).**
   `ManifestEntry` gains an optional `adopted` field. A reconcile sets it
   only when it adopts a rule that matches current output, no entry records

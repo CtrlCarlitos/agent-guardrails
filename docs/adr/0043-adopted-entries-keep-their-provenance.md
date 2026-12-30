@@ -73,6 +73,11 @@ Facts, measured 2026-12-29 against main `8e6e8bf`:
    is optional, and a manifest written before it existed reads as unmarked.
 7. **Drift.** A marked entry is the operator's to change or remove. When
    they do, it is neither missing nor edited, and it is never stale.
+8. **Scope.** Since #770 the adoption loop reads the fragment the merge
+   wrote, so every plane's generated entries are candidates; the legacy list
+   follows, for entries a release retired. Before, only Claude and OpenCode
+   had a list, and a cleared-state Codex or Antigravity host stayed
+   unrecorded.
 
 ## Rejected alternatives
 
