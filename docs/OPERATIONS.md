@@ -474,7 +474,12 @@ Get-Process | Sort-Object CPU -Descending | Select-Object -First 5 Id,Name,CPU,S
 To see where the time went, read the plugin's two logs under
 `%LOCALAPPDATA%\guardrail` (`~/.local/state/guardrail` elsewhere):
 `plugin-failures.log` has one line per degraded allow, floor fallback or
-fail-closed call; `plugin-timing.jsonl` (#427) has one JSON line per call that
+fail-closed call, and one `pathless tool=<name>` line per read, edit or write
+that arrived without a path (#763): the input's key names and shape, never a
+value, and whether the host had delivered that same event object before.
+When an edit is denied with `capability-input-missing` and the identical retry
+goes through, that line is the evidence to attach to the issue;
+`plugin-timing.jsonl` (#427) has one JSON line per call that
 took over a second or had a failed attempt, including retried calls that
 stalled once and then succeeded. Each line gives the daemon dial time, every
 spawn attempt's duration, timeout, pid and outcome, the envelope size and the

@@ -6,6 +6,18 @@ explicitly in **Breaking** notes.
 
 ## Unreleased
 
+### Adapter
+- **Record a pathless read, edit or write in the OpenCode plugin's failure log (#763).**
+  When a path tool reaches the plugin's hook without a `path` (or
+  `filePath`), the engine denies it with `capability-input-missing` and the
+  identical retry usually goes through, which left nothing to investigate.
+  The plugin now writes one `pathless tool=<name>` line to
+  `plugin-failures.log`: the argument key names, the input's shape, the
+  path's type, and whether the host had delivered that same event object
+  before. Never a value. `TestOpencodePluginV2LogsAPathlessPathTool` drives
+  the V2 hook under node and checks the lines, including that argument values
+  stay out of the log.
+
 ### Ownership manifest
 - **An entry this release's reconcile adopts keeps its provenance: `plane disable` leaves it (#766, ADR-0043).**
   `ManifestEntry` gains an optional `adopted` field. A reconcile sets it
