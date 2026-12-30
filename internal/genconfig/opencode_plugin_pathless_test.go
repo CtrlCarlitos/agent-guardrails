@@ -17,7 +17,9 @@ import (
 // plugin's failure log: the argument key names, the shape of the input, and
 // whether an earlier call carried the same event or input object. Never a
 // value. And diagnostics must never break mediation: the engine is reached
-// for every call, whatever the input does when read.
+// for every call, whatever the input does when read. An input that cannot
+// be serialized fails closed at the envelope, as it always has; the line is
+// written first.
 func TestOpencodePluginV2LogsAPathlessPathTool(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
@@ -69,6 +71,11 @@ console.log("EDIT_PATHED=" + await fire(reused));
 delete reused.input.path;
 reused.id = "call_8";
 console.log("EDIT_REUSED=" + await fire(reused));
+// A revoked proxy as the input: nothing on it can be read, not even its
+// shape. The plugin records that, and the call still fails closed.
+const revocable = Proxy.revocable({ oldString: "x", newString: "y" }, {});
+revocable.revoke();
+console.log("EDIT_REVOKED=" + await fire({ tool: "edit", input: revocable.proxy, sessionID: "ses_1", id: "call_9" }));
 `
 	var output strings.Builder
 	cmd := exec.Command(node, "--input-type=module", "--eval", runner, pluginPath)
@@ -86,6 +93,11 @@ console.log("EDIT_REUSED=" + await fire(reused));
 		if !strings.Contains(got, label+"=threw: guardrail:") {
 			t.Errorf("%s did not end in the engine's denial:\n%s", label, got)
 		}
+	}
+	// The revoked input cannot be serialized for the engine. It must still
+	// fail closed, never allow.
+	if !strings.Contains(got, "EDIT_REVOKED=threw: ") {
+		t.Errorf("an input that cannot be read must still fail closed:\n%s", got)
 	}
 	envelopes := readCapture(t, capture)
 	if len(envelopes) != 8 {
@@ -107,8 +119,8 @@ console.log("EDIT_REUSED=" + await fire(reused));
 			pathless = append(pathless, line)
 		}
 	}
-	if len(pathless) != 6 {
-		t.Fatalf("want one pathless line per pathless edit (calls 2 to 8, minus the pathed 7), got %d:\n%s", len(pathless), raw)
+	if len(pathless) != 7 {
+		t.Fatalf("want one pathless line per pathless edit (calls 2 to 9, minus the pathed 7), got %d:\n%s", len(pathless), raw)
 	}
 	for _, tc := range []struct {
 		name, line, want string
@@ -119,6 +131,9 @@ console.log("EDIT_REUSED=" + await fire(reused));
 		{"empty input", pathless[3], "keys=[] path=undefined"},
 		{"lazy input", pathless[4], "keys=[newString,oldString] path=<unreadable>"},
 		{"pathed, then pathless on the same object", pathless[5], "eventReused=true inputReused=true"},
+		// Written by the diagnostic, so the diagnostic finished. Not even
+		// the shape could be read; "object" is what a revoked proxy still is.
+		{"revoked input", pathless[6], "args=object keys=[<unreadable>] path=<unreadable>"},
 	} {
 		if !strings.Contains(tc.line, tc.want) {
 			t.Errorf("%s: line lacks %q:\n%s", tc.name, tc.want, tc.line)

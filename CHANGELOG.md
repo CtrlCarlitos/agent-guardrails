@@ -18,10 +18,13 @@ explicitly in **Breaking** notes.
   (`inputReused`). Every call is remembered, pathless or not, so the reuse
   the issue describes, an object that an earlier call carried with its path,
   shows on the first pathless sighting. Never a value. An input that
-  refuses to be read is recorded as `<unreadable>` and still reaches the
-  engine: diagnostics do not change mediation.
+  refuses to be read is recorded as `<unreadable>`, down to a revoked proxy
+  on which not even the shape can be read, and the call then goes on as
+  before: diagnostics do not change mediation. An input that cannot be
+  serialized still fails closed at the envelope, as it always has.
   `TestOpencodePluginV2LogsAPathlessPathTool` drives the V2 hook under node,
-  checks the lines, and checks that the engine was reached for every call.
+  checks the lines, and checks that the engine was reached for every call
+  that can be serialized.
 
 ### Ownership manifest
 - **An entry this release's reconcile adopts keeps its provenance: `plane disable` leaves it (#766, ADR-0043).**

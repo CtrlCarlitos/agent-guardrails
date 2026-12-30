@@ -126,7 +126,9 @@ function logPathlessPathTool(tool, nativeArgs, reuse) {
 		}
 	};
 	const isObject = nativeArgs !== null && typeof nativeArgs === "object";
-	const shape = nativeArgs === null ? "null" : Array.isArray(nativeArgs) ? "array" : typeof nativeArgs;
+	// "object" is the fallback for the shape: only a revoked proxy throws
+	// here, and it was an object.
+	const shape = safe("object", () => (nativeArgs === null ? "null" : Array.isArray(nativeArgs) ? "array" : typeof nativeArgs));
 	// Each part under its own guard: a readable key list is the most
 	// discriminating thing here, and must survive an unreadable path.
 	const keys = safe("<unreadable>", () => {
@@ -498,10 +500,13 @@ export const GuardrailPlugin = async ({ directory, client }) => {
 	return {
 		"tool.execute.before": async (input, output) => {
 			const dispatchStarted = performance.now();
-			const reuse = trackSource(input, output?.args);
+			// Read once: a lazy input can hand out a fresh object per read,
+			// and the object that is tracked must be the one that is mediated.
+			const args = output?.args;
+			const reuse = trackSource(input, args);
 			const envelope = buildEnvelope(
 				input.tool,
-				output.args ?? {},
+				args ?? {},
 				directory,
 				input.sessionID ?? input.session_id,
 				input.callID,
@@ -570,8 +575,11 @@ async function setup(ctx) {
 		const dispatchStarted = performance.now();
 		const nativeTool = event.tool;
 		const tool = V2_TOOL_NAMES[nativeTool] ?? nativeTool;
-		const reuse = trackSource(event, event.input);
-		const envelope = buildEnvelope(tool, event.input, cwd, event.sessionID, event.id, reuse);
+		// Read once: a lazy input can hand out a fresh object per read, and
+		// the object that is tracked must be the one that is mediated.
+		const input = event.input;
+		const reuse = trackSource(event, input);
+		const envelope = buildEnvelope(tool, input, cwd, event.sessionID, event.id, reuse);
 		const decision = await callGuardrail(envelope, dispatchStarted);
 		await deliverVerdict(decision, null);
 	});
