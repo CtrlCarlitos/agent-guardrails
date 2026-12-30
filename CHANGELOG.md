@@ -6,14 +6,24 @@ explicitly in **Breaking** notes.
 
 ## Unreleased
 
+### Ownership manifest
+- **An entry a reconcile adopted keeps its provenance: `plane disable` leaves it (#766, ADR-0043).**
+  `ManifestEntry` gains an optional `adopted` field. A reconcile sets it
+  only when it adopts a rule that matches current output, no entry records
+  it, and a manifest for the same target already existed: the operator had
+  it first. `applyManifestRemoval` leaves a marked entry in place and counts
+  it in `RemovalReport.LeftAdopted`. An entry Guardrail appended is never
+  marked; with no manifest, adoption stays unmarked (#521); the no-manifest
+  fallback and `manifestVersion` are unchanged. `guardrail doctor`'s own-rule
+  Code Mode line now ends "(plane disable leaves it in place)".
+
 ### Doctor & Engine
 - **Close the deferred minors from #762's branch review (#764).**
   `guardrail doctor`'s own-rule Code Mode line now ends with "then run
-  guardrail setup so the manifest records it (once recorded, the rule goes
-  with Guardrail's own on plane disable)": an `execute` rule edited to
-  deny resource `*` matches what Guardrail generates, it is the reconcile
-  re-enable that adopts it, and `plane disable` then removes it with
-  Guardrail's own entries (#766). `DriftLine`'s stale clause says what an
+  guardrail setup so the manifest records it as yours (plane disable leaves
+  it in place)": an `execute` rule edited to deny resource `*` matches what
+  Guardrail generates, and it is the reconcile re-enable that adopts it
+  (#766). `DriftLine`'s stale clause says what an
   approved re-enabling
   does (adopts entries that match current output, removes retired ones)
   instead of "removes the retired floor". `engine.OpencodeCodeModeReason`
