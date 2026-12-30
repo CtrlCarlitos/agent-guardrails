@@ -19,18 +19,22 @@ explicitly in **Breaking** notes.
   Doctor read the ownership as clean, and `plane disable` took that one
   Claude entry and nothing elsewhere, leaving every hook group and the
   plugin registered. This release records every entry the merge generates.
-  `TestReconcileAdoptsWhatTheMergeWritesOnEveryPlane` covers the five shapes
-  with absolute paths: reconcile, clean drift, then a disable that removes
-  what Guardrail wrote and leaves the operator's entry.
+  `TestReconcileAdoptsWhatTheMergeWritesOnEveryPlane` covers the five shapes,
+  each seeded with the paths production passes: reconcile, clean drift, then
+  a disable that removes what Guardrail wrote and leaves the operator's
+  entry.
   **Upgrading does not repair a host the earlier reconcile already
   recorded.** Its manifest exists, so `guardrail setup` owes nothing and the
-  fixed reconcile never runs; `plane disable` followed by `plane enable`
-  changes nothing either, because enable answers "already enabled". To
-  repair one, delete `manifests/<plane>.json`
+  fixed reconcile never runs. On this release `guardrail plane disable
+  <plane>` then `guardrail plane enable <plane>` repairs it: the disable
+  clears the record, so the enable owes the reconcile, which adopts every
+  entry. `TestPlaneDisableThenEnableRepairsAHostTheReleasedReconcileRecorded`
+  runs both steps the way the approval daemon applies them, and on
+  `c6e8a0e` fails with 1, 0, 0 and 0 entries recorded against 6, 1, 3 and
+  3. Deleting `manifests/<plane>.json`
   (`%LOCALAPPDATA%\guardrail\manifests\` on Windows,
-  `$XDG_STATE_HOME/guardrail/manifests/` elsewhere) and run `guardrail
-  setup`: the missing record owes the reconcile, which then adopts every
-  entry. #776 tracks a repair that needs no hand-deleted file.
+  `$XDG_STATE_HOME/guardrail/manifests/` elsewhere) and running `guardrail
+  setup` is the other route. #776 tracks a repair that runs by itself.
 - **An entry this release's reconcile adopts keeps its provenance: `plane disable` leaves it (#766, ADR-0043).**
   `ManifestEntry` gains an optional `adopted` field. A reconcile sets it
   only when it adopts a rule that matches current output, no entry records

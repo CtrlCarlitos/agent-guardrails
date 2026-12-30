@@ -152,12 +152,13 @@ func TestReconcileAdoptsWhatTheMergeWritesOnEveryPlane(t *testing.T) {
 			writeJSON(t, path, map[string]any{"hooks": map[string]any{
 				"SessionStart": []any{hookGroup("", "operator-session")},
 			}})
-			return path, CodexConfigFor(path, "guardrail"), onlyOperatorSession
+			binary := filepath.Join(t.TempDir(), "guardrail")
+			return path, CodexConfigFor(path, binary), onlyOperatorSession
 		}},
 		{"antigravity", "antigravity", 3, func(t *testing.T) (string, Fragment, func(map[string]any) bool) {
 			path := filepath.Join(t.TempDir(), "hooks.json")
 			writeJSON(t, path, map[string]any{"operator_setting": true})
-			return path, AntigravityConfig("guardrail"), func(doc map[string]any) bool {
+			return path, AntigravityConfig(filepath.Join(t.TempDir(), "guardrail")), func(doc map[string]any) bool {
 				_, guardrail := doc["guardrail"]
 				return doc["operator_setting"] == true && !guardrail
 			}

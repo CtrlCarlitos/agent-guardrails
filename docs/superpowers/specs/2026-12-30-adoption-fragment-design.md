@@ -58,14 +58,18 @@ Measured 2026-12-30 against main `c6e8a0e`.
 - `DriftFor`'s stale detection and the no-manifest fallback removal: they
   keep reading the legacy list. Changing them needs a generated fragment
   built from the installed binary and state paths, which neither has.
-- Repairing a host the earlier reconcile already recorded. Its manifest
-  exists, `setupEnableReason` owes a reconcile only when the record is
-  missing, so this fix never runs there. Measured on the branch, on the
-  state the released code left: `plane disable` takes 1 entry on Claude and
-  0 on OpenCode 1, Codex and Antigravity, and `plane disable` then `plane
-  enable` leaves it so, since enable answers "already enabled". Deleting
-  `manifests/<plane>.json` and reconciling records 6, 1, 3 and 3. #776
-  tracks a repair that needs no hand-deleted file.
+- Repairing a host the earlier reconcile already recorded, by itself. Its
+  manifest exists, `setupEnableReason` owes a reconcile only when the record
+  is missing, so this fix never runs there unasked. `plane disable` takes 1
+  entry on Claude and 0 on OpenCode 1, Codex and Antigravity and clears the
+  record, so the `plane enable` after it owes the reconcile, which records
+  6, 1, 3 and 3; a deleted `manifests/<plane>.json` and `guardrail setup`
+  do the same. Measured through the lifecycle's request and apply steps
+  (`TestPlaneDisableThenEnableRepairsAHostTheReleasedReconcileRecorded`);
+  under main's sources the same steps record 1, 0, 0 and 0 again. #776
+  tracks a repair that runs by itself. A first probe drove `cmdPlane`, which
+  only submits and polls, and concluded the opposite; the closure check
+  caught it.
 - What `plane disable` removes for an operator's own entry.
 
 ## Anti-goals
@@ -113,6 +117,12 @@ Measured 2026-12-30 against main `c6e8a0e`.
 - The entry count per plane is written out (6, 1, 3, 3, 3). Run under
   main's three sources, the per-plane test fails on every plane: 1, 0, 2,
   0, 0.
+- The repair the release note promises:
+  `cmd/guardrail`'s `TestPlaneDisableThenEnableRepairsAHostTheReleasedReconcileRecorded`
+  thins a manifest to what the released reconcile left, applies a disable
+  and then an enable through `planeLifecycleRequest` and
+  `executePlaneApproval`, and requires every entry recorded. Under main's
+  three sources it fails on every plane (1, 0, 0, 0).
 
 ### Docs
 

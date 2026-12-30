@@ -81,9 +81,9 @@ Facts, measured 2026-12-29 against main `8e6e8bf`:
    rules and nothing else: a cleared-state or pre-manifest host on every
    plane ended a reconcile with a manifest that recorded next to nothing.
    That manifest exists, and a manifest that exists owes no reconcile, so
-   upgrading repairs none of those hosts. Only a deleted
-   `manifests/<plane>.json` followed by `guardrail setup` does; `plane
-   disable` then `plane enable` does not (#776).
+   upgrading repairs none of those hosts. A `plane disable` followed by a
+   `plane enable` repairs one, because the disable clears the record; so
+   does a deleted `manifests/<plane>.json` and `guardrail setup` (#776).
 
 ## Rejected alternatives
 
@@ -119,9 +119,10 @@ Facts, measured 2026-12-29 against main `8e6e8bf`:
   milder one.
 - A host the earlier reconcile already recorded is not repaired by upgrading
   (#770). Its manifest records next to nothing, nothing owes a reconcile,
-  and `plane disable` still leaves the hooks or the plugin registered. Delete
-  `manifests/<plane>.json` and run `guardrail setup`; #776 tracks a repair
-  without the hand-deleted file.
+  and `plane disable` still leaves the hooks or the plugin registered.
+  `plane disable` then `plane enable` repairs it, as does deleting
+  `manifests/<plane>.json` and running `guardrail setup`; #776 tracks a
+  repair that runs by itself.
 - After a disable and a later enable the rule is stale once, until a
   reconcile adopts it again.
 - An adopted entry the operator changes or removes is not reported as drift.
