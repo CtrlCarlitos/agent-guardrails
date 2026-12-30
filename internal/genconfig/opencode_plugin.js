@@ -87,6 +87,29 @@ function logPluginFailure(kind, tool, detail) {
 	} catch {}
 }
 
+// #763: event objects the V2 hook has been handed, so a pathless call can say
+// whether the host delivered the very same object before. A WeakSet holds no
+// reference; it only answers "seen?".
+const seenEvents = new WeakSet();
+
+// logPathlessPathTool records a read, edit or write that arrived without a
+// path. The engine will deny it (capability-input-missing); this is the
+// evidence a sighting needs. Key names and shapes only: argument values can
+// hold secrets, and the failure log must never carry one.
+function logPathlessPathTool(tool, nativeArgs, source) {
+	let reused = false;
+	try {
+		if (source && typeof source === "object") {
+			reused = seenEvents.has(source);
+			seenEvents.add(source);
+		}
+	} catch {}
+	const shape = nativeArgs === null ? "null" : Array.isArray(nativeArgs) ? "array" : typeof nativeArgs;
+	const keys = nativeArgs && typeof nativeArgs === "object" ? Object.keys(nativeArgs).sort().join(",") : "";
+	const pathType = nativeArgs && typeof nativeArgs === "object" ? typeof (nativeArgs.filePath ?? nativeArgs.path) : "n/a";
+	logPluginFailure("pathless", tool, `args=${shape} keys=[${keys}] path=${pathType} eventReused=${reused}`);
+}
+
 // #530: explicit opt-in, including slow and failed calls. Keep only the last
 // 200 bounded records; diagnostics never change mediation. A plugin callback
 // cannot observe host launch or the engine's stdout write, so those stay null.
@@ -353,7 +376,7 @@ async function trackHostApprovals(client) {
 // Go adapter parses cannot diverge between them. `tool` is the engine
 // contract name (V1-native); `nativeArgs` carries either major's arg
 // spellings (V1 read/edit/write use filePath, V2 uses path).
-function buildEnvelope(tool, nativeArgs, cwd, sessionID, callID) {
+function buildEnvelope(tool, nativeArgs, cwd, sessionID, callID, source) {
 	const args = nativeArgs ?? {};
 	const envelope = {
 		session_id: sessionID,
@@ -374,6 +397,7 @@ function buildEnvelope(tool, nativeArgs, cwd, sessionID, callID) {
 	} else if (["read", "edit", "write"].includes(tool)) {
 		const p = args.filePath ?? args.path;
 		if (p) envelope.paths = [p];
+		else logPathlessPathTool(tool, nativeArgs, source);
 	} else if (tool === "grep") {
 		// grep with no path searches the CWD — project that (#132).
 		const p = args.path ?? ".";
@@ -440,6 +464,7 @@ export const GuardrailPlugin = async ({ directory, client }) => {
 				directory,
 				input.sessionID ?? input.session_id,
 				input.callID,
+				input,
 			);
 			const decision = await callGuardrail(envelope, dispatchStarted);
 			await deliverVerdict(decision, toast);
@@ -504,7 +529,7 @@ async function setup(ctx) {
 		const dispatchStarted = performance.now();
 		const nativeTool = event.tool;
 		const tool = V2_TOOL_NAMES[nativeTool] ?? nativeTool;
-		const envelope = buildEnvelope(tool, event.input, cwd, event.sessionID, event.id);
+		const envelope = buildEnvelope(tool, event.input, cwd, event.sessionID, event.id, event);
 		const decision = await callGuardrail(envelope, dispatchStarted);
 		await deliverVerdict(decision, null);
 	});
