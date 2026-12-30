@@ -2,7 +2,9 @@
 
 **Status:** approach approved by the operator, 2026-12-30, in the proposal
 for the five open issues ("adopt from the fragment the merge itself just
-wrote, plus the legacy list"). Size: small, one PR.
+wrote, plus the legacy list"). Size: small, one PR. Amended after the
+branch review and a probe of the released code (2026-12-30): fact 6, the
+second non-goal, the tests, the limits and the doc reference below.
 
 ## Intent
 
@@ -35,6 +37,15 @@ Measured 2026-12-30 against main `c6e8a0e`.
    that document already records an entry in the same container; with no
    manifest it is adopted unmarked. That rule does not depend on which list
    the entry came from.
+6. **What the released list matched on a real host.** It spells the binary
+   and the plugin by bare name (`ClaudeConfig(base, "guardrail")`,
+   `OpencodeConfig(base, "guardrail.js")`), where `plane enable` passes the
+   installed absolute paths. Measured under main's three sources with a
+   sandboxed binary path, through the real lifecycle: a reconcile on a
+   pre-manifest install recorded 1 of Claude's 6 entries
+   (`permissions.allow`), 0 of OpenCode 1's 1, and nothing on Codex or
+   Antigravity; OpenCode 2's two permission rules and not `plugins` (2 of
+   3, package test). `setupEnableReason` then owed nothing on every plane.
 
 ## Goals
 
@@ -47,6 +58,14 @@ Measured 2026-12-30 against main `c6e8a0e`.
 - `DriftFor`'s stale detection and the no-manifest fallback removal: they
   keep reading the legacy list. Changing them needs a generated fragment
   built from the installed binary and state paths, which neither has.
+- Repairing a host the earlier reconcile already recorded. Its manifest
+  exists, `setupEnableReason` owes a reconcile only when the record is
+  missing, so this fix never runs there. Measured on the branch, on the
+  state the released code left: `plane disable` takes 1 entry on Claude and
+  0 on OpenCode 1, Codex and Antigravity, and `plane disable` then `plane
+  enable` leaves it so, since enable answers "already enabled". Deleting
+  `manifests/<plane>.json` and reconciling records 6, 1, 3 and 3. #776
+  tracks a repair that needs no hand-deleted file.
 - What `plane disable` removes for an operator's own entry.
 
 ## Anti-goals
@@ -60,7 +79,7 @@ Measured 2026-12-30 against main `c6e8a0e`.
    `Fragment` the merge wrote and adopts from it, then from the legacy list
    for entries a release retired. Every plane and every generated entry is
    covered by construction. Cost: one parameter on an unexported function
-   and its three call sites.
+   and its two call sites.
 2. **Hand-maintain a fragment per plane.** Rejected: a second list to keep
    in step, which is the defect.
 3. **Leave it, and document that Codex and Antigravity do not reconcile.**
@@ -85,12 +104,29 @@ Measured 2026-12-30 against main `c6e8a0e`.
   `DriftFor` is clean, every generated entry is recorded, and
   `RemovePlaneFromReporting` removes all of them and leaves the operator's.
 - OpenCode 2: the `plugins` entry is among the adopted entries.
-- `PruneLegacyFloor` still records (the existing tests).
+- OpenCode 1: the plugin entry, with an absolute plugin path.
+- A reconcile still adopts a retired entry from the legacy list
+  (`TestReconcileStillAdoptsARetiredEntryFromTheLegacyList`).
+- `PruneLegacyFloor` still records (`TestPruneLegacyFloorLeavesARecord`).
+  The earlier `PruneLegacyFloor` tests assert removal counts and the
+  document, never the manifest.
+- The entry count per plane is written out (6, 1, 3, 3, 3). Run under
+  main's three sources, the per-plane test fails on every plane: 1, 0, 2,
+  0, 0.
 
 ### Docs
 
-A CHANGELOG entry under `## Unreleased`; one sentence in ADR-0043's decision
-3 saying adoption covers every plane's generated entries as of #770.
+A CHANGELOG entry under `## Unreleased`; a new decision 8 in ADR-0043 saying
+adoption covers every plane's generated entries as of #770, what the
+released list matched, and which hosts upgrading does not repair.
+
+### Limits
+
+- Antigravity's `guardrail.enabled` is the one keyed candidate. A wrapper
+  named `guardrail` that also holds a group of the operator's loses its
+  `enabled` flag on `plane disable`: adoption records the key as
+  Guardrail's, and removal restores a prior that was not there. Contrived,
+  and the milder of the two errors (ADR-0043); left as is, and recorded.
 
 ## Verification
 

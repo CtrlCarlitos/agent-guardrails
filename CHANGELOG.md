@@ -9,13 +9,28 @@ explicitly in **Breaking** notes.
 ### Ownership manifest
 - **A reconcile adopts what the merge writes, on every plane (#770).**
   `recordOwnership` takes the merged `Fragment` and adopts from it before
-  the legacy list, which existed for Claude and OpenCode only. A cleared-state
-  Codex or Antigravity host used to end a reconcile with an empty manifest, a
-  clean ownership line and a `plane disable` that removed nothing; OpenCode
-  2's `plugins` entry was outside the list as well.
-  `TestReconcileAdoptsWhatTheMergeWritesOnEveryPlane` covers the four
-  planes: reconcile, clean drift, then a disable that removes what Guardrail
-  wrote and leaves the operator's entry.
+  the legacy list, which stays for entries a release retired. On a real host
+  that list matched next to nothing: it spelled the binary and the plugin
+  by bare name (`guardrail`, `guardrail.js`), where a settings file carries
+  the installed absolute paths. Measured on `c6e8a0e`: a reconcile on a
+  pre-manifest install or after a cleared state recorded 1 of Claude's 6
+  entries (`permissions.allow`), 0 of OpenCode 1's 1, OpenCode 2's two
+  permission rules but not `plugins`, and nothing on Codex or Antigravity.
+  Doctor read the ownership as clean, and `plane disable` took that one
+  Claude entry and nothing elsewhere, leaving every hook group and the
+  plugin registered. This release records every entry the merge generates.
+  `TestReconcileAdoptsWhatTheMergeWritesOnEveryPlane` covers the five shapes
+  with absolute paths: reconcile, clean drift, then a disable that removes
+  what Guardrail wrote and leaves the operator's entry.
+  **Upgrading does not repair a host the earlier reconcile already
+  recorded.** Its manifest exists, so `guardrail setup` owes nothing and the
+  fixed reconcile never runs; `plane disable` followed by `plane enable`
+  changes nothing either, because enable answers "already enabled". To
+  repair one, delete `manifests/<plane>.json`
+  (`%LOCALAPPDATA%\guardrail\manifests\` on Windows,
+  `$XDG_STATE_HOME/guardrail/manifests/` elsewhere) and run `guardrail
+  setup`: the missing record owes the reconcile, which then adopts every
+  entry. #776 tracks a repair that needs no hand-deleted file.
 - **An entry this release's reconcile adopts keeps its provenance: `plane disable` leaves it (#766, ADR-0043).**
   `ManifestEntry` gains an optional `adopted` field. A reconcile sets it
   only when it adopts a rule that matches current output, no entry records

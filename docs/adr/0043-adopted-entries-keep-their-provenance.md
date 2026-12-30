@@ -76,8 +76,14 @@ Facts, measured 2026-12-29 against main `8e6e8bf`:
 8. **Scope.** Since #770 the adoption loop reads the fragment the merge
    wrote, so every plane's generated entries are candidates; the legacy list
    follows, for entries a release retired. Before, only Claude and OpenCode
-   had a list, and a cleared-state Codex or Antigravity host stayed
-   unrecorded.
+   had a list, and it spelled the binary and the plugin by bare name, so on
+   a real host it matched `permissions.allow` and OpenCode 2's permission
+   rules and nothing else: a cleared-state or pre-manifest host on every
+   plane ended a reconcile with a manifest that recorded next to nothing.
+   That manifest exists, and a manifest that exists owes no reconcile, so
+   upgrading repairs none of those hosts. Only a deleted
+   `manifests/<plane>.json` followed by `guardrail setup` does; `plane
+   disable` then `plane enable` does not (#776).
 
 ## Rejected alternatives
 
@@ -111,6 +117,11 @@ Facts, measured 2026-12-29 against main `8e6e8bf`:
 - A pre-manifest entry the operator wrote is adopted unmarked, so a disable
   takes it. Of the two errors the manifest cannot tell apart, that is the
   milder one.
+- A host the earlier reconcile already recorded is not repaired by upgrading
+  (#770). Its manifest records next to nothing, nothing owes a reconcile,
+  and `plane disable` still leaves the hooks or the plugin registered. Delete
+  `manifests/<plane>.json` and run `guardrail setup`; #776 tracks a repair
+  without the hand-deleted file.
 - After a disable and a later enable the rule is stale once, until a
   reconcile adopts it again.
 - An adopted entry the operator changes or removes is not reported as drift.
