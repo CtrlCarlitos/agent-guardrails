@@ -26,9 +26,16 @@ var opencodeTools = []ToolSpec{
 	// directly, so each reaches the plugin by name; before, each asked as an
 	// unclassified native tool. External: a per-call operator ask (ADR-0018)
 	// for work that outlives the session, reaches a service, or moves a
-	// worktree or session. Safe control: read-only, in-process. Names as the
-	// host registers them at v2.4.3: a namespaced tool is
-	// `<namespace>_<name>`. A tool missing here still asks (unknown).
+	// worktree or session. Safe control: worktree_list is a local
+	// `git worktree list`. The two MCP listers are not in-process: each asks
+	// the configured servers, live on every call, for the resources or
+	// events they expose. They are allowed for what they return, a server's
+	// metadata and never a body; the body read, opencode_read_mcp_resource,
+	// is External. Claude and Antigravity ask for the same listing and Codex
+	// denies it (ADR-0042 decision 5). Names as the host registers them at
+	// v2.4.3: a namespaced tool is `<namespace>_<name>`. A tool missing here
+	// still asks (unknown); at that tag opencode_models and
+	// opencode_session_rename are.
 	{"automation_create", "automation_create", policy.CapabilityExternal},
 	{"automation_list", "automation_list", policy.CapabilityExternal},
 	{"automation_pause", "automation_pause", policy.CapabilityExternal},

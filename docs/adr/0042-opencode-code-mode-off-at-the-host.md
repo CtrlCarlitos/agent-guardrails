@@ -4,7 +4,8 @@
 
 Accepted (operator, 2026-12-28, #760). Adds a second entry to the OpenCode 2
 `permissions` array ADR-0034 decision 3 introduced; ADR-0028 stands. Follow-up
-for OpenCode's own Code Mode tools: #761.
+for OpenCode's own Code Mode tools: #761, which decision 5 records, with the
+two it left uncontracted.
 
 ## Context
 
@@ -123,12 +124,32 @@ unclaimed once, until a reconcile adopts it again.
 - OpenCode's own Code Mode tools (`opencode_*`, `automation_*`,
   `generate_image`, `generate_video`) become direct tools. At first they
   had no contract entry and each asked as `unknown-native-tool`; #761
-  contracted fourteen of them, named as the host registers them at v2.4.3:
-  the schedulers, the generators, the worktree and session movers and
+  contracted fourteen of them, named as the host registers them at v2.4.3.
+  The schedulers, the generators, the worktree and session movers and
   `opencode_read_mcp_resource` are `CapabilityExternal` (a per-call operator
-  ask, ADR-0018); `opencode_worktree_list`, `opencode_list_mcp_events` and
-  `opencode_list_mcp_resources` are `CapabilitySafeControl`. One the table
-  does not name still asks as unknown.
+  ask, ADR-0018). `opencode_worktree_list` is `CapabilitySafeControl`: a
+  local `git worktree list`.
+- `opencode_list_mcp_events` and `opencode_list_mcp_resources` are
+  `CapabilitySafeControl`, and are this plane's one deliberate divergence.
+  They are not in-process. At v2.4.3 the first calls `events.list()` on the
+  server's connection; the second calls `Mcp.resourceCatalog()`, or
+  `Mcp.resources({ server })`, which run `resources/list` and
+  `resources/templates/list` against the server on every call (a connection
+  caches tools, prompts and skills, not resources), and against every
+  connected server when none is named. They are allowed for what they
+  return: a server's resource and event metadata (URI, name, description,
+  media type, schemas), never a body. The body read,
+  `opencode_read_mcp_resource`, is `CapabilityExternal`. For the same
+  listing Claude's `ListMcpResourcesTool` and Antigravity's `list_resources`
+  are External, and Codex denies `list_mcp_resources`.
+- Not contracted, so still asking as `unknown-native-tool`:
+  `opencode_models`, the host's provider and model catalog, and
+  `opencode_session_rename`, a session's title for any session by ID. Both
+  are registered unconditionally at v2.4.3
+  (`packages/core/src/tool/plugin/opencode.ts`). The operator tiers them.
+- Under `unknown_tool_posture = "deny"` the fourteen were denied before,
+  because the posture governs unclassified tools only; it no longer reaches
+  them.
 - OpenCode 1 is unchanged.
 - Cost: every Code Mode tool's schema is listed in each request instead of
   one `execute` tool.
@@ -160,5 +181,6 @@ unclaimed once, until a reconcile adopts it again.
   through Guardrail. An `execute` allow rule of their own is left alone, the
   hook backstop still denies `execute`, and doctor says both.
 - ADR-0034 decision 3's Permissions cell now lists two entries.
-- OpenCode's own Code Mode tools are contracted by #761; one the table does
-  not name asks as unknown.
+- Fourteen of OpenCode's own Code Mode tools are contracted by #761;
+  `opencode_models` and `opencode_session_rename` still ask as unknown
+  (decision 5).

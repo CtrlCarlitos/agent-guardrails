@@ -43,16 +43,22 @@ explicitly in **Breaking** notes.
 
 ### Plane Contract & Engine
 - **Contract OpenCode's own Code Mode tools, listed directly since #760 (#761).**
-  `opencodeTools` gains fourteen entries, named as the host registers them at
-  v2.4.3. `automation_create`, `automation_list`, `automation_pause`,
+  `opencodeTools` gains fourteen entries, named as the host registers them
+  at v2.4.3. `automation_create`, `automation_list`, `automation_pause`,
   `automation_resume`, `automation_delete`, `generate_image`,
   `generate_video`, `opencode_worktree_create`, `opencode_worktree_remove`,
   `opencode_session_move` and `opencode_read_mcp_resource` are
   `CapabilityExternal`: a per-call operator ask under `capability-external`
   (ADR-0018), instead of an ask as an unclassified native tool.
   `opencode_worktree_list`, `opencode_list_mcp_events` and
-  `opencode_list_mcp_resources` are `CapabilitySafeControl` and allow. A tool
-  missing from the table still asks as `unknown-native-tool`.
+  `opencode_list_mcp_resources` are `CapabilitySafeControl` and allow. The
+  two MCP listers ask the configured MCP servers, live on every call, for
+  the resources and events they expose, and return metadata, never a body;
+  Claude and Antigravity ask for the same listing and Codex denies it
+  (ADR-0042 decision 5). `opencode_models` and `opencode_session_rename`
+  are not in the table and still ask as `unknown-native-tool`. Under
+  `unknown_tool_posture = "deny"` all fourteen were denied before, since
+  the posture governs unclassified tools only; it no longer reaches them.
 - **Turn Code Mode off at the host on OpenCode 2 so its tools, MCP tools included, are listed directly (#760, ADR-0042).**
   `OpencodeV2PermissionRules` now emits `{"action":"execute","resource":"*","effect":"deny"}` beside the
   `external_directory` ask, so OpenCode stops offering Code Mode and lists Code Mode tools as direct
@@ -64,7 +70,7 @@ explicitly in **Breaking** notes.
   `permissions` key counts as the no-rule state. `guardrail setup` and `plane enable opencode` therefore
   re-enable a registered OpenCode 2 whose permissions lack an `execute` rule, so the repair the line
   names is real. An operator's own `execute` rule is left alone and named. OpenCode's own Code Mode
-  tools ask as unknown until #761.
+  tools, listed directly from here on, are contracted by #761.
 
 - **Contract OpenCode's Code Mode `execute` tool under `CapabilityDeny` (#748).**
   `opencodeTools` now classifies `execute` as `policy.CapabilityDeny` instead
