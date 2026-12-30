@@ -95,5 +95,72 @@
   "decision": "ask",
   "exit": 0,
   "rule": "P5.out-of-repo"
- }
+ },
+  "automation_create.json": {
+    "decision": "ask",
+    "exit": 0,
+    "rule": "capability-external"
+  },
+  "automation_list.json": {
+    "decision": "ask",
+    "exit": 0,
+    "rule": "capability-external"
+  },
+  "automation_pause.json": {
+    "decision": "ask",
+    "exit": 0,
+    "rule": "capability-external"
+  },
+  "automation_resume.json": {
+    "decision": "ask",
+    "exit": 0,
+    "rule": "capability-external"
+  },
+  "automation_delete.json": {
+    "decision": "ask",
+    "exit": 0,
+    "rule": "capability-external"
+  },
+  "generate_image.json": {
+    "decision": "ask",
+    "exit": 0,
+    "rule": "capability-external"
+  },
+  "generate_video.json": {
+    "decision": "ask",
+    "exit": 0,
+    "rule": "capability-external"
+  },
+  "opencode_worktree_create.json": {
+    "decision": "ask",
+    "exit": 0,
+    "rule": "capability-external"
+  },
+  "opencode_worktree_remove.json": {
+    "decision": "ask",
+    "exit": 0,
+    "rule": "capability-external"
+  },
+  "opencode_session_move.json": {
+    "decision": "ask",
+    "exit": 0,
+    "rule": "capability-external"
+  },
+  "opencode_read_mcp_resource.json": {
+    "decision": "ask",
+    "exit": 0,
+    "rule": "capability-external"
+  },
+  "opencode_worktree_list.json": {
+    "decision": "allow",
+    "exit": 0
+  },
+  "opencode_list_mcp_events.json": {
+    "decision": "allow",
+    "exit": 0
+  },
+  "opencode_list_mcp_resources.json": {
+    "decision": "allow",
+    "exit": 0
+  }
 }

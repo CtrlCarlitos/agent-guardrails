@@ -92,6 +92,15 @@ func TestOpenCodeAndAntigravityInventoriesClassifyCapabilityBoundary(t *testing.
 			"webfetch": policy.CapabilityWebFetch, "websearch": policy.CapabilityWebSearch,
 			"question": policy.CapabilitySafeControl, "task": policy.CapabilityDelegation,
 			"execute": policy.CapabilityDeny,
+			// OpenCode's own Code Mode tools (#761), listed directly since #760.
+			"automation_create": policy.CapabilityExternal, "automation_list": policy.CapabilityExternal,
+			"automation_pause": policy.CapabilityExternal, "automation_resume": policy.CapabilityExternal,
+			"automation_delete": policy.CapabilityExternal,
+			"generate_image":    policy.CapabilityExternal, "generate_video": policy.CapabilityExternal,
+			"opencode_worktree_create": policy.CapabilityExternal, "opencode_worktree_remove": policy.CapabilityExternal,
+			"opencode_session_move": policy.CapabilityExternal, "opencode_read_mcp_resource": policy.CapabilityExternal,
+			"opencode_worktree_list": policy.CapabilitySafeControl, "opencode_list_mcp_events": policy.CapabilitySafeControl,
+			"opencode_list_mcp_resources": policy.CapabilitySafeControl,
 		}},
 		{"antigravity", map[string]policy.Capability{
 			"run_command": policy.CapabilityCommand, "view_file": policy.CapabilityReadDiscovery,

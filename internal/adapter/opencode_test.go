@@ -355,6 +355,46 @@ func TestParseOpencodeExecuteIsContractedAsDenyCapability(t *testing.T) {
 	}
 }
 
+// #761: OpenCode's own Code Mode tools are listed directly since #760, and
+// each gets the verdict the operator approved instead of asking as an
+// unclassified native tool. A tool the contract does not know still asks.
+func TestParseOpencodeContractsTheHostsCodeModeTools(t *testing.T) {
+	envelope := func(tool string) string {
+		return `{"session_id":"s1","event":"pre","tool":"` + tool + `","cwd":"/repo","arguments":{"x":"y"}}`
+	}
+	for _, tool := range []string{
+		"automation_create", "automation_list", "automation_pause", "automation_resume", "automation_delete",
+		"generate_image", "generate_video",
+		"opencode_worktree_create", "opencode_worktree_remove", "opencode_session_move", "opencode_read_mcp_resource",
+	} {
+		tc, err := ParseOpencode(strings.NewReader(envelope(tool)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		v := engine.Evaluate(tc, &policy.Policy{})
+		if tc.Capability != policy.CapabilityExternal || v.Decision != policy.Ask || v.RuleID != "capability-external" {
+			t.Errorf("%s: capability %q, verdict %+v; want external, ask, capability-external", tool, tc.Capability, v)
+		}
+	}
+	for _, tool := range []string{"opencode_worktree_list", "opencode_list_mcp_events", "opencode_list_mcp_resources"} {
+		tc, err := ParseOpencode(strings.NewReader(envelope(tool)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		v := engine.Evaluate(tc, &policy.Policy{})
+		if tc.Capability != policy.CapabilitySafeControl || v.Decision != policy.Allow {
+			t.Errorf("%s: capability %q, verdict %+v; want safe control, allow", tool, tc.Capability, v)
+		}
+	}
+	tc, err := ParseOpencode(strings.NewReader(envelope("opencode_future_tool")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := engine.Evaluate(tc, &policy.Policy{}); tc.Capability != policy.CapabilityUnknown || v.Decision != policy.Ask || v.RuleID != "unknown-native-tool" {
+		t.Errorf("an uncontracted tool: capability %q, verdict %+v; want unknown, ask, unknown-native-tool", tc.Capability, v)
+	}
+}
+
 func TestWindowsOpencodeBashSetsShellPowerShell(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("Windows-only OpenCode pwsh shell check")
