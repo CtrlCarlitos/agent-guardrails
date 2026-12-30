@@ -23,8 +23,8 @@ const opencodeCodeModeOnNoRuleLine = "opencode code mode: on; Code Mode tools an
 func opencodeCodeModeOwnRuleLine(effect, resource string) string {
 	return "opencode code mode: on; your own execute rule (" + effect + ", resource " + resource + ") decides and Guardrail leaves it alone; " +
 		"Code Mode tools and MCP tools are reachable only through execute, which Guardrail denies. " +
-		"To turn Code Mode off, make that rule deny execute for resource *, then run guardrail setup so the manifest records it " +
-		"(once recorded, the rule goes with Guardrail's own on plane disable)"
+		"To turn Code Mode off, make that rule deny execute for resource *, then run guardrail setup so the manifest records it as yours " +
+		"(plane disable leaves it in place)"
 }
 
 // codeModeSandbox enables Guardrail on a detected OpenCode 2 in a sandbox
@@ -273,13 +273,12 @@ func TestSetupEnableReasonOwesNothingForOffOrAnOperatorsExecuteRule(t *testing.T
 	})
 }
 
-// The own-rule line's advice is a real repair, and it has a cost the line
-// names. Once the operator's rule denies execute for resource *, doctor
-// reads off, but the rule now matches what Guardrail generates and no
-// manifest records it, so the ownership line calls it stale. `guardrail
-// setup` then submits a reconcile re-enable for the registered plane, which
-// adopts the rule: drift is clean afterwards. And an adopted rule goes with
-// Guardrail's own on `plane disable`, because it carries no prior.
+// The own-rule line's advice is a real repair. Once the operator's rule
+// denies execute for resource *, doctor reads off, but the rule now matches
+// what Guardrail generates and no manifest records it, so the ownership
+// line calls it stale. `guardrail setup` then submits a reconcile re-enable
+// for the registered plane, which adopts the rule: drift is clean
+// afterwards. An adopted rule is the operator's, and disable leaves it.
 func TestDoctorOpencodeCodeModeOwnRuleAdviceEndsRecordedAndOff(t *testing.T) {
 	path := codeModeSandbox(t)
 	forgetRecordedExecuteDeny(t)
@@ -326,7 +325,8 @@ func TestDoctorOpencodeCodeModeOwnRuleAdviceEndsRecordedAndOff(t *testing.T) {
 		t.Fatalf("the adopted rule must still be the operator's execute deny: %#v", perms[1])
 	}
 
-	// The cost: an adopted rule is Guardrail's now, and disable takes it.
+	// An adopted rule is the operator's: disable leaves it, and takes
+	// Guardrail's own entries.
 	if _, err := genconfig.RemovePlaneFromReporting(path, "opencode"); err != nil {
 		t.Fatal(err)
 	}
@@ -335,10 +335,14 @@ func TestDoctorOpencodeCodeModeOwnRuleAdviceEndsRecordedAndOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	perms, _ = doc["permissions"].([]any)
-	for _, entry := range perms {
-		if rule, ok := entry.(map[string]any); ok && rule["action"] == "execute" {
-			t.Fatalf("an adopted execute rule must go with Guardrail's entries on disable; found %#v", perms)
-		}
+	if len(perms) != 1 {
+		t.Fatalf("after disable: permissions = %#v, want only the operator's execute deny", perms)
+	}
+	if rule, ok := perms[0].(map[string]any); !ok || rule["action"] != "execute" || rule["effect"] != "deny" {
+		t.Fatalf("after disable: the operator's rule must stay: %#v", perms)
+	}
+	if _, has := doc["plugins"]; has {
+		t.Fatalf("after disable: Guardrail's plugin entry must go: %#v", doc["plugins"])
 	}
 }
 
