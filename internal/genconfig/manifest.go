@@ -46,6 +46,13 @@ type ManifestEntry struct {
 	Value    any      `json:"value"`
 	Prior    any      `json:"prior,omitempty"`
 	HadPrior bool     `json:"had_prior,omitempty"`
+	// Adopted marks an entry a reconcile adopted because it matched current
+	// output while no manifest recorded it, in a container the manifest was
+	// already recording: the operator had it first, so removal leaves it
+	// (#766, ADR-0043). An entry guardrail appended is never marked.
+	// Optional, so a manifest written before the field existed reads as
+	// unmarked.
+	Adopted bool `json:"adopted,omitempty"`
 }
 
 type Manifest struct {
@@ -182,16 +189,27 @@ func recordOwnership(plane, target string, before, after map[string]any, reconci
 		return
 	}
 	fresh := ownershipEntries(before, after, nil)
+	// What the manifest already recorded decides which adopted entries are
+	// the operator's: see the adoption loop below.
+	containers := map[string]bool{}
 	if existing, _ := LoadManifest(plane); existing != nil && sameTarget(existing.Target, target) {
+		containers = recordedContainers(existing)
 		if reconcile {
 			// Drop recorded entries that no longer exist, while retaining
 			// operator-edited entries so removal still leaves them alone.
 			// Without pruning, replaced hook groups remain "missing" forever.
 			live := make([]ManifestEntry, 0, len(existing.Entries))
 			for _, entry := range existing.Entries {
-				if _, present := currentValue(after, entry); present {
-					live = append(live, entry)
+				if _, present := currentValue(after, entry); !present {
+					continue
 				}
+				// A marked entry that was absent before this merge was the
+				// operator's, and they removed it. What matches it now was
+				// written by this merge, and must not inherit the mark.
+				if _, had := currentValue(before, entry); entry.Adopted && !had {
+					continue
+				}
+				live = append(live, entry)
 			}
 			fresh = mergeOwnership(live, fresh)
 		} else {
@@ -207,6 +225,12 @@ func recordOwnership(plane, target string, before, after map[string]any, reconci
 				if wasPresent && !isPresent {
 					continue
 				}
+				// The operator removed a marked entry before this merge: its
+				// record ends here, so a rule this merge appends in its place
+				// is recorded as Guardrail's.
+				if entry.Adopted && !wasPresent {
+					continue
+				}
 				live = append(live, entry)
 			}
 			fresh = mergeOwnership(live, fresh)
@@ -214,15 +238,34 @@ func recordOwnership(plane, target string, before, after map[string]any, reconci
 	}
 
 	// Only the explicit reconciliation mode adopts exact current generated
-	// entries that predate the manifest. A normal merge must not claim an
+	// entries that no record claims. A normal merge must not claim an
 	// identical operator-owned rule that Guardrail never changed.
+	//
+	// An adopted entry is marked only when the manifest already records an
+	// entry in the same container: Guardrail was recording there, so an
+	// unclaimed entry appeared without it, and the operator had it first —
+	// removal leaves it (#766). A manifest that records nothing there proves
+	// nothing: a plain merge writes one on a host whose entries predate the
+	// record, and those entries are most likely Guardrail's own from a
+	// pre-manifest install (#521), so they are adopted unmarked. An identity
+	// already on record is skipped: an entry Guardrail appended is never
+	// re-marked.
 	if fragment, ok := fallbackFragment(plane); reconcile && ok {
+		claimed := make(map[string]bool, len(fresh))
+		for _, entry := range fresh {
+			claimed[entryIdentity(entry)] = true
+		}
 		for _, entry := range ownershipEntries(map[string]any{}, fragment, nil) {
+			if claimed[entryIdentity(entry)] {
+				continue
+			}
 			current, present := currentValue(after, entry)
 			if !present || jsonKey(current) != jsonKey(entry.Value) {
 				continue
 			}
-			fresh = mergeOwnership(fresh, []ManifestEntry{entry})
+			entry.Adopted = containers[joinPath(entry.Path)]
+			fresh = append(fresh, entry)
+			claimed[entryIdentity(entry)] = true
 		}
 	}
 	_ = saveManifest(Manifest{
@@ -243,13 +286,48 @@ func entryIdentity(e ManifestEntry) string {
 	return joinPath(e.Path) + "\x00" + e.Key
 }
 
+// recordedContainers names the containers a manifest records entries in, by
+// joined path.
+func recordedContainers(m *Manifest) map[string]bool {
+	out := map[string]bool{}
+	if m == nil {
+		return out
+	}
+	for _, entry := range m.Entries {
+		out[joinPath(entry.Path)] = true
+	}
+	return out
+}
+
+// AdoptionOutcome reports whether a reconcile that adopts an entry with this
+// value under container into the document at path would record it as the
+// operator's. An entry already on record keeps the mark it has, because a
+// reconcile skips claimed identities. An unrecorded one is marked only when
+// the manifest for that very document already records an entry in that
+// container: Guardrail was recording there, so an unclaimed entry appeared
+// without it. A manifest that records nothing there proves nothing: a plain
+// merge writes one on a host whose entries predate the record (ADR-0043).
+func AdoptionOutcome(plane, path string, container []string, value any) bool {
+	m, _ := LoadManifest(plane)
+	if m == nil || !sameTarget(m.Target, path) {
+		return false
+	}
+	identity := entryIdentity(ManifestEntry{Path: container, Value: value})
+	for _, entry := range m.Entries {
+		if entryIdentity(entry) == identity {
+			return entry.Adopted
+		}
+	}
+	return recordedContainers(m)[joinPath(container)]
+}
+
 // mergeOwnership folds a new merge's diff into the recorded one.
 //
 // Where both describe the same slot, the *recorded* Prior wins. On a second
 // merge the value guardrail would see as "prior" is its own first write, and
 // restoring that on removal would leave guardrail's entry behind under the
 // name of the operator's. The first prior is the only one that was ever
-// theirs.
+// theirs. The recorded adopted mark is carried the same way.
 func mergeOwnership(recorded, fresh []ManifestEntry) []ManifestEntry {
 	index := make(map[string]int, len(recorded))
 	out := append([]ManifestEntry{}, recorded...)
@@ -259,6 +337,7 @@ func mergeOwnership(recorded, fresh []ManifestEntry) []ManifestEntry {
 	for _, e := range fresh {
 		if i, seen := index[entryIdentity(e)]; seen {
 			e.Prior, e.HadPrior = out[i].Prior, out[i].HadPrior
+			e.Adopted = out[i].Adopted
 			out[i] = e
 			continue
 		}
@@ -378,6 +457,9 @@ type RemovalReport struct {
 	// Fallback is set when no manifest was available and removal had to work
 	// from the in-band markers alone.
 	Fallback bool
+	// LeftAdopted counts recorded entries left in place because a reconcile
+	// adopted them: the operator had them first (#766, ADR-0043).
+	LeftAdopted int
 }
 
 // matchesRecorded reports whether a list element is the recorded entry value.
@@ -412,6 +494,11 @@ func applyManifestRemoval(doc map[string]any, m *Manifest) RemovalReport {
 	// Reverse order so nested containers empty from the inside out.
 	for i := len(m.Entries) - 1; i >= 0; i-- {
 		entry := m.Entries[i]
+		// An adopted entry is the operator's, whatever its value is now.
+		if entry.Adopted {
+			report.LeftAdopted++
+			continue
+		}
 		if entry.Key == "" {
 			parent, ok := containerAt(doc, entry.Path[:len(entry.Path)-1])
 			if !ok {

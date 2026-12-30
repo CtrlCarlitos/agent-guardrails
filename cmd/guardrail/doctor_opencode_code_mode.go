@@ -93,18 +93,24 @@ func readOpencodeCodeMode(path string) (mode opencodeCodeMode, effect, resource 
 
 // formatOpencodeCodeMode renders a state doctor reports. on is whether Code
 // Mode is offered; ok is false for opencodeCodeModeUnknown, which prints
-// nothing and counts nothing.
-func formatOpencodeCodeMode(mode opencodeCodeMode, effect, resource string) (line string, on, ok bool) {
+// nothing and counts nothing. recorded is whether a reconcile would record
+// the execute deny as the operator's (`genconfig.AdoptionOutcome`, for that
+// very rule): the own-rule line promises that `plane disable` leaves the
+// rule only when it is true (ADR-0043).
+func formatOpencodeCodeMode(mode opencodeCodeMode, effect, resource string, recorded bool) (line string, on, ok bool) {
 	switch mode {
 	case opencodeCodeModeOff:
 		return "opencode code mode: off (execute denied); Code Mode tools and MCP tools are listed directly and mediated", false, true
 	case opencodeCodeModeOnNoRule:
 		return "opencode code mode: on; Code Mode tools and MCP tools are reachable only through execute, which Guardrail denies; run guardrail setup", true, true
 	case opencodeCodeModeOnOwnRule:
+		const advice = "To turn Code Mode off, make that rule deny execute for resource *, then run guardrail setup so the manifest records it "
+		outcome := "(it is recorded as Guardrail's this time, so plane disable takes it)"
+		if recorded {
+			outcome = "as yours (plane disable leaves it in place)"
+		}
 		return fmt.Sprintf("opencode code mode: on; your own execute rule (%s, resource %s) decides and Guardrail leaves it alone; "+
-			"Code Mode tools and MCP tools are reachable only through execute, which Guardrail denies. "+
-			"To turn Code Mode off, make that rule deny execute for resource *, then run guardrail setup so the manifest records it "+
-			"(once recorded, the rule goes with Guardrail's own on plane disable)",
+			"Code Mode tools and MCP tools are reachable only through execute, which Guardrail denies. "+advice+outcome,
 			safetext.SingleLine(effect), safetext.SingleLine(resource)), true, true
 	}
 	return "", false, false
@@ -122,7 +128,18 @@ func printOpencodeCodeMode(stdout io.Writer) int {
 	if err != nil {
 		return 0
 	}
-	line, on, ok := formatOpencodeCodeMode(readOpencodeCodeMode(path))
+	mode, effect, resource := readOpencodeCodeMode(path)
+	// The rule the advice produces is Guardrail's own execute deny; ask
+	// about that rule, not the container, because a record of it may already
+	// exist unmarked (ADR-0043).
+	var deny any
+	for _, rule := range genconfig.OpencodeV2PermissionRules() {
+		if r, ok := rule.(map[string]any); ok && r["action"] == "execute" {
+			deny = rule
+		}
+	}
+	recorded := genconfig.AdoptionOutcome("opencode", path, []string{"permissions"}, deny)
+	line, on, ok := formatOpencodeCodeMode(mode, effect, resource, recorded)
 	if !ok {
 		return 0
 	}

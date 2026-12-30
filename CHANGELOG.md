@@ -6,14 +6,32 @@ explicitly in **Breaking** notes.
 
 ## Unreleased
 
+### Ownership manifest
+- **An entry this release's reconcile adopts keeps its provenance: `plane disable` leaves it (#766, ADR-0043).**
+  `ManifestEntry` gains an optional `adopted` field. A reconcile sets it
+  only when it adopts a rule that matches current output, no entry records
+  it, and the manifest for that document already records an entry in that
+  container: Guardrail was recording there, so the operator had this one
+  first. A manifest that records nothing, which is what a plain merge writes
+  on a host whose entries predate it, does not count. `applyManifestRemoval`
+  leaves a marked entry in place and counts it in `RemovalReport.LeftAdopted`,
+  and `DriftFor` no longer reports a marked entry the operator changed as
+  missing or edited. An entry Guardrail appended is never marked, and a
+  marked record ends when the operator removes its entry, so a rule a later
+  merge appends in its place is Guardrail's; with no
+  manifest, or none for that container, adoption stays unmarked (#521); the
+  no-manifest fallback and `manifestVersion` are unchanged. `guardrail
+  doctor`'s own-rule Code Mode line ends "(plane disable leaves it in place)"
+  when the next setup would record that very rule as the operator's, and says
+  so when it would not.
+
 ### Doctor & Engine
 - **Close the deferred minors from #762's branch review (#764).**
   `guardrail doctor`'s own-rule Code Mode line now ends with "then run
-  guardrail setup so the manifest records it (once recorded, the rule goes
-  with Guardrail's own on plane disable)": an `execute` rule edited to
-  deny resource `*` matches what Guardrail generates, it is the reconcile
-  re-enable that adopts it, and `plane disable` then removes it with
-  Guardrail's own entries (#766). `DriftLine`'s stale clause says what an
+  guardrail setup so the manifest records it as yours (plane disable leaves
+  it in place)": an `execute` rule edited to deny resource `*` matches what
+  Guardrail generates, and it is the reconcile re-enable that adopts it
+  (#766). `DriftLine`'s stale clause says what an
   approved re-enabling
   does (adopts entries that match current output, removes retired ones)
   instead of "removes the retired floor". `engine.OpencodeCodeModeReason`

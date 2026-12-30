@@ -106,14 +106,13 @@ calls it stale, and it is the reconcile re-enable (which setup performs for
 a registered plane) that adopts it. A plain re-merge changes nothing and
 records nothing.
 
-Adoption has a cost, which the line and the runbook name: a recorded rule is
-Guardrail's, and `plane disable opencode` removes it with Guardrail's own
-entries. Nothing brings the operator's earlier rule back: removal drops a
-recorded `permissions` element outright (ADR-0028 amendment 1 restores
-priors for keyed entries, not array elements), and an adopted element has
-no prior in any case. Whether an adopted entry should survive a disable is
-#766; until it is decided, an operator who wants to keep their rule across
-a disable re-adds it afterwards.
+Adoption keeps the rule the operator's: setup records it as adopted, and
+`plane disable opencode` leaves it in place while taking Guardrail's own
+entries (ADR-0043). That needs a manifest that already records Guardrail's
+own permission rule. Without one (a cleared state, a pre-manifest install),
+setup records the rule as Guardrail's and disable takes it. The doctor line
+says which outcome to expect. After a disable and a later enable the rule is
+unclaimed once, until a reconcile adopts it again.
 
 **5. Limits, recorded rather than implied.**
 
