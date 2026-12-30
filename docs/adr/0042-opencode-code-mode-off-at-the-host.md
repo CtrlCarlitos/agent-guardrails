@@ -108,8 +108,11 @@ records nothing.
 
 Adoption keeps the rule the operator's: setup records it as adopted, and
 `plane disable opencode` leaves it in place while taking Guardrail's own
-entries (ADR-0043). The doctor line says so. After a disable and a later
-enable the rule is unclaimed once, until a reconcile adopts it again.
+entries (ADR-0043). That needs a manifest that already records Guardrail's
+own permission rule. Without one (a cleared state, a pre-manifest install),
+setup records the rule as Guardrail's and disable takes it. The doctor line
+says which outcome to expect. After a disable and a later enable the rule is
+unclaimed once, until a reconcile adopts it again.
 
 **5. Limits, recorded rather than implied.**
 

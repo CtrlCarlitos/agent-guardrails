@@ -61,13 +61,14 @@ Measured 2026-12-29 against main `8e6e8bf`.
 ## Approaches
 
 1. **Record provenance at adoption (chosen).** An `adopted` mark on the
-   manifest entry, set only when a reconcile adopts an unclaimed match and a
-   manifest already existed. Disable leaves marked entries. With no manifest
-   at all, keep adopting as Guardrail's: that is #521's pre-manifest
-   install, where the entry most likely is Guardrail's. Cost: one optional
-   manifest field, one branch in removal, a report count. If the heuristic
-   is wrong, a pre-manifest entry the operator wrote survives a disable it
-   should not have — the milder of the two errors.
+   manifest entry, set only when a reconcile adopts an unclaimed match and
+   the manifest already records an entry in that container. Disable leaves
+   marked entries. With no manifest, or one that records nothing there,
+   keep adopting as Guardrail's: that is #521's pre-manifest install, where
+   the entry most likely is Guardrail's. Cost: one optional manifest field,
+   one branch in removal, a report count. If the heuristic is wrong, a
+   pre-manifest entry the operator wrote is treated as Guardrail's and a
+   disable takes it — the milder of the two errors.
 2. **Leave as documented.** Rejected: an operator who follows the doctor
    line's advice and later disables loses a rule they typed.
 3. **Stop advising setup.** Rejected: the ownership line calls the rule
@@ -84,9 +85,19 @@ Measured 2026-12-29 against main `8e6e8bf`.
 - The adoption loop sets `Adopted` only when both hold:
   - no entry for that identity is already recorded — neither among the live
     recorded entries nor in this merge's diff;
-  - a manifest for this target existed before the merge (`existing != nil
-    && sameTarget(existing.Target, target)`).
-  With no manifest, adoption records the entry unmarked.
+  - the manifest for this document already records an entry in that
+    container (`AdoptionMarksContainer`). Guardrail was recording there, so
+    an unclaimed entry appeared without it.
+  Otherwise adoption records the entry unmarked: with no manifest, or with
+  one that records nothing there. A manifest that records nothing is what a
+  plain merge writes on a host whose entries predate the record, and those
+  entries are most likely Guardrail's own from a pre-manifest install. The
+  first draft of this rule said "a manifest for this target existed"; branch
+  review showed that after a plain `gen-config --merge` or `recover` it
+  marked every entry on a pre-manifest host, Claude's five hook groups
+  included (2026-12-29).
+- `DriftFor` treats a marked entry as the operator's: not missing or edited
+  when they change or remove it, and never stale.
 - `mergeOwnership` carries `Adopted` over from the recorded entry when it
   replaces one, as it carries `Prior`. An entry Guardrail appended is never
   marked.
@@ -101,7 +112,12 @@ Measured 2026-12-29 against main `8e6e8bf`.
 
 - `guardrail doctor`'s own-rule Code Mode line ends: "To turn Code Mode off,
   make that rule deny execute for resource *, then run guardrail setup so
-  the manifest records it as yours (plane disable leaves it in place)".
+  the manifest records it as yours (plane disable leaves it in place)" when
+  the manifest already records a permission rule, and "… so the manifest
+  records it (no manifest covers these rules yet, so it is recorded as
+  Guardrail's and plane disable takes it)" otherwise. Both texts come from
+  `AdoptionMarksContainer`, the adoption's own predicate, so the line and
+  the mark cannot disagree.
 - ADR-0042 decision 4's cost paragraph is rewritten: setup records the rule
   as the operator's; disable leaves it.
 - A new ADR amends ADR-0028 amendment 1: an adopted entry keeps its

@@ -47,11 +47,19 @@ Facts, measured 2026-12-29 against main `8e6e8bf`:
 1. **`ManifestEntry.Adopted`** (JSON `adopted,omitempty`) marks an entry a
    reconcile adopted.
 2. **When it is set.** Only when no entry for that identity is already
-   recorded, and a manifest for the same target existed before the merge.
-   The entry appeared after the manifest did, so the operator had it first.
-3. **When it is not.** With no manifest before the merge, adoption records
-   the entry unmarked. That is #521's pre-manifest install, where the entry
-   most likely is Guardrail's own.
+   recorded, and the manifest for that same document already records an
+   entry in that container. Guardrail was recording there, so an unclaimed
+   entry appeared without it: the operator had it first.
+   `AdoptionMarksContainer` is the one predicate; doctor uses it too.
+3. **When it is not.** With no manifest before the merge, or one that
+   records nothing in that container, adoption records the entry unmarked.
+   A manifest that records nothing is what a plain merge writes on a host
+   whose entries predate the record, and those entries are most likely
+   Guardrail's own from a pre-manifest install (#521). "A manifest existed"
+   was the first rule tried, and it failed exactly there: after a plain
+   `gen-config --merge` or `recover`, a reconcile marked every entry, five
+   Claude hook groups included, and `claude disabled` left them registered
+   (found in branch review, 2026-12-29).
 4. **Guardrail's own entries are never marked.** An entry Guardrail appended
    is recorded through the diff; the adoption loop skips claimed identities;
    and `mergeOwnership` carries the mark over the way it carries a prior.
@@ -59,6 +67,8 @@ Facts, measured 2026-12-29 against main `8e6e8bf`:
    whatever its value is now, and counts it in `RemovalReport.LeftAdopted`.
 6. **Unchanged.** The no-manifest fallback, and `manifestVersion`: the field
    is optional, and a manifest written before it existed reads as unmarked.
+7. **Drift.** A marked entry is the operator's to change or remove. When
+   they do, it is neither missing nor edited, and it is never stale.
 
 ## Rejected alternatives
 
@@ -71,14 +81,25 @@ Facts, measured 2026-12-29 against main `8e6e8bf`:
 
 ## Consequences
 
-- A rule the operator typed survives `plane disable`; Guardrail's own entries
-  go as before.
-- A pre-manifest entry the operator wrote may survive a disable it should
-  not have. Of the two errors the manifest cannot tell apart, that is the
+- A rule the operator typed survives `plane disable` when a reconcile on
+  this release adopts it; Guardrail's own entries go as before. The mark is
+  not retroactive: an entry an earlier release adopted stays unmarked.
+- On a host with no manifest for the document, or one that records nothing
+  in that container, adoption is unmarked and `plane disable` takes the
+  rule. `guardrail doctor`'s own-rule Code Mode line says which outcome to
+  expect: "(plane disable leaves it in place)", or "(no manifest covers these
+  rules yet, so it is recorded as Guardrail's and plane disable takes it)".
+  ADR-0042 decision 4 and the runbook row carry the limit.
+- The promise holds for one disable. The first `plane disable` clears the
+  manifest; with the record gone, the fallback removal takes the rule, as it
+  does for every entry.
+- There is one manifest per plane. A merge into another document for the
+  same plane, which is what `guardrail sync` does for a repository's own
+  settings, moves the record there, and the first document's rule loses its
+  mark. #769 tracks per-target manifests.
+- A pre-manifest entry the operator wrote is adopted unmarked, so a disable
+  takes it. Of the two errors the manifest cannot tell apart, that is the
   milder one.
-- If the manifest is lost, the fallback removes the rule, as it does for
-  every entry.
 - After a disable and a later enable the rule is stale once, until a
   reconcile adopts it again.
-- `guardrail doctor`'s own-rule Code Mode line ends "(plane disable leaves
-  it in place)". ADR-0042 decision 4 and the runbook row say the same.
+- An adopted entry the operator changes or removes is not reported as drift.

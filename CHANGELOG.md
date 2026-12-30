@@ -7,15 +7,20 @@ explicitly in **Breaking** notes.
 ## Unreleased
 
 ### Ownership manifest
-- **An entry a reconcile adopted keeps its provenance: `plane disable` leaves it (#766, ADR-0043).**
+- **An entry this release's reconcile adopts keeps its provenance: `plane disable` leaves it (#766, ADR-0043).**
   `ManifestEntry` gains an optional `adopted` field. A reconcile sets it
   only when it adopts a rule that matches current output, no entry records
-  it, and a manifest for the same target already existed: the operator had
-  it first. `applyManifestRemoval` leaves a marked entry in place and counts
-  it in `RemovalReport.LeftAdopted`. An entry Guardrail appended is never
-  marked; with no manifest, adoption stays unmarked (#521); the no-manifest
-  fallback and `manifestVersion` are unchanged. `guardrail doctor`'s own-rule
-  Code Mode line now ends "(plane disable leaves it in place)".
+  it, and the manifest for that document already records an entry in that
+  container: Guardrail was recording there, so the operator had this one
+  first. A manifest that records nothing, which is what a plain merge writes
+  on a host whose entries predate it, does not count. `applyManifestRemoval`
+  leaves a marked entry in place and counts it in `RemovalReport.LeftAdopted`,
+  and `DriftFor` no longer reports a marked entry the operator changed as
+  missing or edited. An entry Guardrail appended is never marked; with no
+  manifest, or none for that container, adoption stays unmarked (#521); the
+  no-manifest fallback and `manifestVersion` are unchanged. `guardrail
+  doctor`'s own-rule Code Mode line ends "(plane disable leaves it in place)"
+  when the manifest covers the rules, and says so when it does not.
 
 ### Doctor & Engine
 - **Close the deferred minors from #762's branch review (#764).**
