@@ -127,10 +127,11 @@ unclaimed once, until a reconcile adopts it again.
   contracted fourteen of them, named as the host registers them at v2.4.3.
   The schedulers, the generators, the worktree and session movers and
   `opencode_read_mcp_resource` are `CapabilityExternal` (a per-call operator
-  ask, ADR-0018). `opencode_worktree_list` is `CapabilitySafeControl`: a
-  local `git worktree list`.
+  ask, ADR-0018). `opencode_worktree_list` is `CapabilitySafeControl`: it
+  reads the host's own worktree table for the project, directory and
+  strategy per row (`packages/core/src/worktree.ts`); no git command runs.
 - `opencode_list_mcp_events` and `opencode_list_mcp_resources` are
-  `CapabilitySafeControl`, and are this plane's one deliberate divergence.
+  `CapabilitySafeControl`, a deliberate divergence on this listing.
   They are not in-process. At v2.4.3 the first calls `events.list()` on the
   server's connection; the second calls `Mcp.resourceCatalog()`, or
   `Mcp.resources({ server })`, which run `resources/list` and
@@ -142,7 +143,8 @@ unclaimed once, until a reconcile adopts it again.
   `opencode_read_mcp_resource`, is `CapabilityExternal`. For the same
   listing Claude's `ListMcpResourcesTool` and Antigravity's `list_resources`
   are External, and Codex denies `list_mcp_resources`.
-- Not contracted, so still asking as `unknown-native-tool`:
+- Not contracted, so still asking as `unknown-native-tool` under the
+  default posture:
   `opencode_models`, the host's provider and model catalog, and
   `opencode_session_rename`, a session's title for any session by ID. Both
   are registered unconditionally at v2.4.3

@@ -72,7 +72,7 @@ explicitly in **Breaking** notes.
   and `doctor --coverage opencode --mcp` prints a `reachability:` line. A configuration with no
   `permissions` key counts as the no-rule state. `guardrail setup` and `plane enable opencode` therefore
   re-enable a registered OpenCode 2 whose permissions lack an `execute` rule, so the repair the line
-  names is real. An operator's own `execute` rule is left alone and named. OpenCode's own Code Mode
+  names is real. An operator's own `execute` rule is left alone and named. Fourteen of OpenCode's own Code Mode
   tools, listed directly from here on, are contracted by #761.
 
 - **Contract OpenCode's Code Mode `execute` tool under `CapabilityDeny` (#748).**
