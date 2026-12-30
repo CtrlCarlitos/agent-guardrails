@@ -47,11 +47,11 @@ type ManifestEntry struct {
 	Prior    any      `json:"prior,omitempty"`
 	HadPrior bool     `json:"had_prior,omitempty"`
 	// Adopted marks an entry a reconcile adopted because it matched current
-	// output while no manifest recorded it, at a time when a manifest for
-	// this target already existed: the operator had it first, so removal
-	// leaves it (#766, ADR-0043). An entry guardrail appended is never
-	// marked. Optional, so a manifest written before the field existed reads
-	// as unmarked.
+	// output while no manifest recorded it, in a container the manifest was
+	// already recording: the operator had it first, so removal leaves it
+	// (#766, ADR-0043). An entry guardrail appended is never marked.
+	// Optional, so a manifest written before the field existed reads as
+	// unmarked.
 	Adopted bool `json:"adopted,omitempty"`
 }
 
@@ -189,11 +189,11 @@ func recordOwnership(plane, target string, before, after map[string]any, reconci
 		return
 	}
 	fresh := ownershipEntries(before, after, nil)
-	// Whether a manifest for this target existed before the merge decides
-	// what an adopted entry is: see the adoption loop below.
-	hadManifest := false
+	// What the manifest already recorded decides which adopted entries are
+	// the operator's: see the adoption loop below.
+	containers := map[string]bool{}
 	if existing, _ := LoadManifest(plane); existing != nil && sameTarget(existing.Target, target) {
-		hadManifest = true
+		containers = recordedContainers(existing)
 		if reconcile {
 			// Drop recorded entries that no longer exist, while retaining
 			// operator-edited entries so removal still leaves them alone.
@@ -228,13 +228,15 @@ func recordOwnership(plane, target string, before, after map[string]any, reconci
 	// entries that no record claims. A normal merge must not claim an
 	// identical operator-owned rule that Guardrail never changed.
 	//
-	// An adopted entry is marked when a manifest for this target existed
-	// before the merge: the entry appeared since, so the operator had it
-	// first, and removal leaves it (#766). With no manifest before the
-	// merge the entry predates the record and is most likely Guardrail's
-	// own from a pre-manifest install (#521), so it is adopted unmarked.
-	// An identity already on record is skipped: an entry Guardrail appended
-	// is never re-marked.
+	// An adopted entry is marked only when the manifest already records an
+	// entry in the same container: Guardrail was recording there, so an
+	// unclaimed entry appeared without it, and the operator had it first —
+	// removal leaves it (#766). A manifest that records nothing there proves
+	// nothing: a plain merge writes one on a host whose entries predate the
+	// record, and those entries are most likely Guardrail's own from a
+	// pre-manifest install (#521), so they are adopted unmarked. An identity
+	// already on record is skipped: an entry Guardrail appended is never
+	// re-marked.
 	if fragment, ok := fallbackFragment(plane); reconcile && ok {
 		claimed := make(map[string]bool, len(fresh))
 		for _, entry := range fresh {
@@ -248,7 +250,7 @@ func recordOwnership(plane, target string, before, after map[string]any, reconci
 			if !present || jsonKey(current) != jsonKey(entry.Value) {
 				continue
 			}
-			entry.Adopted = hadManifest
+			entry.Adopted = containers[joinPath(entry.Path)]
 			fresh = append(fresh, entry)
 			claimed[entryIdentity(entry)] = true
 		}
@@ -269,6 +271,33 @@ func entryIdentity(e ManifestEntry) string {
 		return joinPath(e.Path) + "\x00[]" + jsonKey(e.Value)
 	}
 	return joinPath(e.Path) + "\x00" + e.Key
+}
+
+// recordedContainers names the containers a manifest records entries in, by
+// joined path.
+func recordedContainers(m *Manifest) map[string]bool {
+	out := map[string]bool{}
+	if m == nil {
+		return out
+	}
+	for _, entry := range m.Entries {
+		out[joinPath(entry.Path)] = true
+	}
+	return out
+}
+
+// AdoptionMarksContainer reports whether a reconcile merging into the
+// document at path would mark an entry it adopts under container as the
+// operator's: only when a manifest for that very document already records
+// an entry there, so a Guardrail write to that container would have been
+// recorded. A manifest that records nothing — one a plain merge wrote on a
+// host whose entries predate it — proves nothing (ADR-0043).
+func AdoptionMarksContainer(plane, path string, container []string) bool {
+	m, _ := LoadManifest(plane)
+	if m == nil || !sameTarget(m.Target, path) {
+		return false
+	}
+	return recordedContainers(m)[joinPath(container)]
 }
 
 // mergeOwnership folds a new merge's diff into the recorded one.

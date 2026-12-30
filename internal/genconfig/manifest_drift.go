@@ -62,6 +62,11 @@ func DriftFor(plane, path string) (DriftReport, error) {
 		if entry.Key != "" {
 			name += "." + entry.Key
 		}
+		if entry.Adopted {
+			// The operator's: theirs to change or remove, so neither
+			// missing nor edited; claimed above, so never stale.
+			continue
+		}
 		switch current, present := currentValue(doc, entry); {
 		case !present:
 			report.Missing = append(report.Missing, name)

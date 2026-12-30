@@ -5,7 +5,13 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/CtrlCarlitos/agent-guardrails/internal/policy"
 )
+
+// preManifestV2 is an OpenCode 2 document holding everything Guardrail
+// generates, as a pre-manifest install or a cleared state leaves it.
+const preManifestV2 = `{"plugins":["/state/guardrail"],"permissions":[{"action":"external_directory","resource":"*","effect":"ask"},{"action":"execute","resource":"*","effect":"deny"}]}`
 
 // #766: a reconcile adopts a rule that matches what guardrail generates
 // when no manifest records it (#521). The adoption must say whose it is:
@@ -72,12 +78,11 @@ func TestReconcileMarksAnEntryTheOperatorAlreadyHad(t *testing.T) {
 }
 
 func TestReconcileAdoptsUnmarkedWhenNoManifestExists(t *testing.T) {
-	const installed = `{"plugins":["/state/guardrail"],"permissions":[{"action":"external_directory","resource":"*","effect":"ask"},{"action":"execute","resource":"*","effect":"deny"}]}`
 	// A pre-manifest install (#521): the entries are there and nothing
 	// claims them. They are most likely guardrail's, so removal may take them.
 	t.Run("pre-manifest install", func(t *testing.T) {
 		manifestEnv(t)
-		path := writeOpencodeDoc(t, installed)
+		path := writeOpencodeDoc(t, preManifestV2)
 		if err := ReconcilePlaneInto(path, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
 			t.Fatal(err)
 		}
@@ -93,7 +98,7 @@ func TestReconcileAdoptsUnmarkedWhenNoManifestExists(t *testing.T) {
 		if err := MergePlaneInto(first, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
 			t.Fatal(err)
 		}
-		second := writeOpencodeDoc(t, installed)
+		second := writeOpencodeDoc(t, preManifestV2)
 		if err := ReconcilePlaneInto(second, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
 			t.Fatal(err)
 		}
@@ -280,4 +285,158 @@ func TestAfterDisableAndEnableAnAdoptedRuleIsStaleUntilReconcile(t *testing.T) {
 	}
 	assertCleanDrift(t, path, "after the reconcile")
 	assertAdopted(t, "execute", true)
+}
+
+// The mark follows what the manifest already records, not merely whether a
+// manifest exists: one that records only the plugins entry, or none at all,
+// says nothing about who wrote the permission rules.
+func TestAdoptionMarksContainerFollowsTheManifest(t *testing.T) {
+	path := adoptedOpenCode(t)
+	if !AdoptionMarksContainer("opencode", path, []string{"permissions"}) {
+		t.Fatal("a manifest recording permission entries must let a reconcile mark an adopted one")
+	}
+	if !AdoptionMarksContainer("opencode", path, []string{"plugins"}) {
+		t.Fatal("the plugins entry is recorded, so an adopted one there would be marked")
+	}
+	manifestEnv(t)
+	pluginsOnly := writeOpencodeDoc(t, `{"plugins":["/opt/acme"],"permissions":[{"action":"external_directory","resource":"*","effect":"ask"},{"action":"execute","resource":"*","effect":"deny"}]}`)
+	if err := MergePlaneInto(pluginsOnly, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
+		t.Fatal(err)
+	}
+	if AdoptionMarksContainer("opencode", pluginsOnly, []string{"permissions"}) {
+		t.Fatal("a manifest recording only the plugins entry says nothing about the permission rules")
+	}
+	manifestEnv(t)
+	none := writeOpencodeDoc(t, `{}`)
+	if AdoptionMarksContainer("opencode", none, []string{"permissions"}) {
+		t.Fatal("with no manifest nothing can be marked")
+	}
+}
+
+// A plain merge on a host whose entries predate the manifest records
+// nothing, because it changes nothing. That is not proof Guardrail was
+// recording: the entries are still, most likely, its own from a pre-manifest
+// install, and the reconcile must not hand them to the operator.
+func TestReconcileStaysUnmarkedAfterAPlainMergeOnAnUnrecordedHost(t *testing.T) {
+	manifestEnv(t)
+	path := writeOpencodeDoc(t, preManifestV2)
+	if err := MergePlaneInto(path, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ := LoadManifest("opencode"); m == nil || len(m.Entries) != 0 {
+		t.Fatalf("the plain merge must record nothing: %+v", m)
+	}
+	if err := ReconcilePlaneInto(path, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
+		t.Fatal(err)
+	}
+	assertAdopted(t, "execute", false)
+	assertAdopted(t, "external_directory", false)
+	// The adoption fragment carries the permission rules, not the V2 plugins
+	// entry (pre-existing, outside #766): two entries are adopted and taken.
+	report, err := RemovePlaneFromReporting(path, "opencode")
+	if err != nil || report.Fallback || report.LeftAdopted != 0 || report.Removed != 2 {
+		t.Fatalf("disable must take the adopted entries, Guardrail's here: %+v, %v", report, err)
+	}
+}
+
+// The same on Claude, where a wrong mark is most harmful: five Guardrail
+// hook groups would stay registered after `claude disabled`.
+func TestClaudeReconcileStaysUnmarkedAfterAPlainMergeOnAnUnrecordedHost(t *testing.T) {
+	manifestEnv(t)
+	base, err := policy.LoadBase()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "settings.json")
+	frag := ClaudeConfig(base, "guardrail")
+	// A pre-manifest install: the hooks are written, nothing records them.
+	if err := MergeInto(path, frag); err != nil {
+		t.Fatal(err)
+	}
+	if err := MergePlaneInto(path, "claude", frag); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ := LoadManifest("claude"); m == nil || len(m.Entries) != 0 {
+		t.Fatalf("the plain merge must record nothing: %+v", m)
+	}
+	if err := ReconcilePlaneInto(path, "claude", frag); err != nil {
+		t.Fatal(err)
+	}
+	m, err := LoadManifest("claude")
+	if err != nil || m == nil || len(m.Entries) == 0 {
+		t.Fatalf("the reconcile must adopt the pre-manifest hooks: %v, %+v", err, m)
+	}
+	for _, entry := range m.Entries {
+		if entry.Adopted {
+			t.Fatalf("a pre-manifest hook group was marked as the operator's: %+v", entry)
+		}
+	}
+	recorded := len(m.Entries)
+	report, err := RemovePlaneFromReporting(path, "claude")
+	if err != nil || report.Fallback || report.LeftAdopted != 0 || report.Removed != recorded {
+		t.Fatalf("disable must take Guardrail's hooks: %+v (recorded %d), %v", report, recorded, err)
+	}
+}
+
+// A manifest that records only the plugins entry says nothing about who
+// wrote the permission rules.
+func TestReconcileMarksOnlyContainersTheManifestAlreadyRecords(t *testing.T) {
+	manifestEnv(t)
+	path := writeOpencodeDoc(t, `{"plugins":["/opt/acme"],"permissions":[{"action":"external_directory","resource":"*","effect":"ask"},{"action":"execute","resource":"*","effect":"deny"}]}`)
+	if err := MergePlaneInto(path, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ := LoadManifest("opencode"); m == nil || len(m.Entries) != 1 {
+		t.Fatalf("the plain merge must record only the plugins entry: %+v", m)
+	}
+	if err := ReconcilePlaneInto(path, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
+		t.Fatal(err)
+	}
+	assertAdopted(t, "execute", false)
+	assertAdopted(t, "external_directory", false)
+}
+
+// An adopted entry is the operator's: doctor must not call it missing or
+// edited when they change or remove it.
+func TestDriftIgnoresAnAdoptedEntryTheOperatorChanged(t *testing.T) {
+	t.Run("edited", func(t *testing.T) {
+		path := adoptedOpenCode(t)
+		doc := readDoc(t, path)
+		doc["permissions"] = []any{
+			map[string]any{"action": "external_directory", "resource": "*", "effect": "ask"},
+			map[string]any{"action": "execute", "resource": "*", "effect": "allow"},
+		}
+		writeJSON(t, path, doc)
+		assertCleanDrift(t, path, "after the operator's edit")
+	})
+	t.Run("deleted", func(t *testing.T) {
+		path := adoptedOpenCode(t)
+		doc := readDoc(t, path)
+		doc["permissions"] = []any{map[string]any{"action": "external_directory", "resource": "*", "effect": "ask"}}
+		writeJSON(t, path, doc)
+		assertCleanDrift(t, path, "after the operator deleted their rule")
+	})
+}
+
+// One manifest per plane: a merge into another document, which is what
+// `guardrail sync` does for a repository's own settings, moves the record
+// there, and the first document's adopted rule loses its mark. Pinned as
+// the red test for per-target manifests.
+func TestAMergeIntoAnotherDocumentRetiresTheMark(t *testing.T) {
+	path := adoptedOpenCode(t)
+	other := writeOpencodeDoc(t, `{}`)
+	if err := MergePlaneInto(other, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
+		t.Fatal(err)
+	}
+	if report, err := DriftFor("opencode", path); err != nil || !report.NoManifest {
+		t.Fatalf("the first document's record is gone: %+v, %v", report, err)
+	}
+	if err := ReconcilePlaneInto(path, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
+		t.Fatal(err)
+	}
+	assertAdopted(t, "execute", false)
+	report, err := RemovePlaneFromReporting(path, "opencode")
+	if err != nil || report.LeftAdopted != 0 {
+		t.Fatalf("without its record the rule is Guardrail's again: %+v, %v", report, err)
+	}
 }
