@@ -27,14 +27,14 @@ func opencodeCodeModeOwnRuleLine(effect, resource string) string {
 		"(plane disable leaves it in place)"
 }
 
-// opencodeCodeModeOwnRuleLineUnrecorded is the own-rule line when no manifest
-// records the permission rules yet: setup then records the rule as
-// Guardrail's, and plane disable takes it.
-func opencodeCodeModeOwnRuleLineUnrecorded(effect, resource string) string {
+// opencodeCodeModeOwnRuleLineTaken is the own-rule line when the next setup
+// will not record the rule as the operator's: no manifest covers it, or an
+// earlier setup already recorded it as Guardrail's. Plane disable takes it.
+func opencodeCodeModeOwnRuleLineTaken(effect, resource string) string {
 	return "opencode code mode: on; your own execute rule (" + effect + ", resource " + resource + ") decides and Guardrail leaves it alone; " +
 		"Code Mode tools and MCP tools are reachable only through execute, which Guardrail denies. " +
 		"To turn Code Mode off, make that rule deny execute for resource *, then run guardrail setup so the manifest records it " +
-		"(no manifest covers these rules yet, so it is recorded as Guardrail's and plane disable takes it)"
+		"(it is recorded as Guardrail's this time, so plane disable takes it)"
 }
 
 // codeModeSandbox enables Guardrail on a detected OpenCode 2 in a sandbox
@@ -107,22 +107,27 @@ func TestDoctorOpencodeCodeModeOnWithoutRule(t *testing.T) {
 
 func TestDoctorOpencodeCodeModeOnWithOwnRule(t *testing.T) {
 	path := codeModeSandbox(t)
+	// The operator's rule predates any record of a deny.
+	forgetRecordedExecuteDeny(t)
 	assertCodeModeLine(t, path, `[{"action":"execute","resource":"*","effect":"ask"}]`, 1, opencodeCodeModeOwnRuleLine("ask", "*"))
 }
 
 func TestDoctorOpencodeCodeModeLastExecuteRuleDecides(t *testing.T) {
 	path := codeModeSandbox(t)
+	forgetRecordedExecuteDeny(t)
 	rules := `[{"action":"execute","resource":"*","effect":"deny"},{"action":"execute","resource":"*","effect":"allow"}]`
 	assertCodeModeLine(t, path, rules, 1, opencodeCodeModeOwnRuleLine("allow", "*"))
 }
 
 func TestDoctorOpencodeCodeModeMalformedOwnRuleIsReportedNotGuessed(t *testing.T) {
 	path := codeModeSandbox(t)
+	forgetRecordedExecuteDeny(t)
 	assertCodeModeLine(t, path, `[{"action":"execute","resource":"*"}]`, 1, opencodeCodeModeOwnRuleLine("missing effect", "*"))
 }
 
 func TestDoctorOpencodeCodeModeNarrowDenyIsNotOff(t *testing.T) {
 	path := codeModeSandbox(t)
+	forgetRecordedExecuteDeny(t)
 	assertCodeModeLine(t, path, `[{"action":"execute","resource":"serena_*","effect":"deny"}]`, 1, opencodeCodeModeOwnRuleLine("deny", "serena_*"))
 }
 
@@ -392,6 +397,11 @@ func TestReadOpencodeCodeModeIgnoresMalformedEntries(t *testing.T) {
 // `plane disable` takes it. The line says so instead of promising otherwise.
 func TestDoctorOpencodeCodeModeOwnRuleLineSaysWhenDisableTakesTheRule(t *testing.T) {
 	const ownAsk = `[{"action":"external_directory","resource":"*","effect":"ask"},{"action":"execute","resource":"*","effect":"ask"}]`
+	t.Run("Guardrail's deny on record, replaced by the operator", func(t *testing.T) {
+		path := codeModeSandbox(t)
+		writePlanePermissions(t, path, ownAsk)
+		assertCodeModeLine(t, path, "", 1, opencodeCodeModeOwnRuleLineTaken("ask", "*"))
+	})
 	t.Run("no manifest", func(t *testing.T) {
 		path := codeModeSandbox(t)
 		dir, err := genconfig.ManifestDir()
@@ -402,7 +412,7 @@ func TestDoctorOpencodeCodeModeOwnRuleLineSaysWhenDisableTakesTheRule(t *testing
 			t.Fatal(err)
 		}
 		writePlanePermissions(t, path, ownAsk)
-		assertCodeModeLine(t, path, "", 1, opencodeCodeModeOwnRuleLineUnrecorded("ask", "*"))
+		assertCodeModeLine(t, path, "", 1, opencodeCodeModeOwnRuleLineTaken("ask", "*"))
 	})
 	t.Run("manifest records only the plugins entry", func(t *testing.T) {
 		path := codeModeSandbox(t)
@@ -429,6 +439,41 @@ func TestDoctorOpencodeCodeModeOwnRuleLineSaysWhenDisableTakesTheRule(t *testing
 			t.Fatal(err)
 		}
 		writePlanePermissions(t, path, ownAsk)
-		assertCodeModeLine(t, path, "", 1, opencodeCodeModeOwnRuleLineUnrecorded("ask", "*"))
+		assertCodeModeLine(t, path, "", 1, opencodeCodeModeOwnRuleLineTaken("ask", "*"))
+	})
+	t.Run("recorded as Guardrail's by an earlier setup", func(t *testing.T) {
+		path := codeModeSandbox(t)
+		// No manifest, as after a cleared state: the reconcile adopts the
+		// deny unmarked, and records it from then on. A container-level
+		// promise would be wrong for that very rule.
+		dir, err := genconfig.ManifestDir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(filepath.Join(dir, "opencode.json")); err != nil {
+			t.Fatal(err)
+		}
+		writePlanePermissions(t, path, `[{"action":"external_directory","resource":"*","effect":"ask"},{"action":"execute","resource":"*","effect":"deny"}]`)
+		if err := enablePlaneIntegrationMode("opencode", true, false); err != nil {
+			t.Fatal(err)
+		}
+		m, err := genconfig.LoadManifest("opencode")
+		if err != nil || m == nil {
+			t.Fatalf("manifest not written: %v", err)
+		}
+		onRecord := false
+		for _, entry := range m.Entries {
+			if rule, ok := entry.Value.(map[string]any); ok && rule["action"] == "execute" {
+				onRecord = true
+				if entry.Adopted {
+					t.Fatal("the fixture expects the deny on record unmarked")
+				}
+			}
+		}
+		if !onRecord {
+			t.Fatal("the fixture expects the deny on record")
+		}
+		writePlanePermissions(t, path, ownAsk)
+		assertCodeModeLine(t, path, "", 1, opencodeCodeModeOwnRuleLineTaken("ask", "*"))
 	})
 }

@@ -287,28 +287,51 @@ func TestAfterDisableAndEnableAnAdoptedRuleIsStaleUntilReconcile(t *testing.T) {
 	assertAdopted(t, "execute", true)
 }
 
-// The mark follows what the manifest already records, not merely whether a
-// manifest exists: one that records only the plugins entry, or none at all,
-// says nothing about who wrote the permission rules.
-func TestAdoptionMarksContainerFollowsTheManifest(t *testing.T) {
+// What the line promises follows the record for that very rule. An entry
+// already on record keeps the mark it has, because a reconcile skips claimed
+// identities; an unrecorded one is marked only when the manifest already
+// records that container.
+func TestAdoptionOutcomeFollowsTheRecord(t *testing.T) {
+	deny := map[string]any{"action": "execute", "resource": "*", "effect": "deny"}
+	permissions := []string{"permissions"}
 	path := adoptedOpenCode(t)
-	if !AdoptionMarksContainer("opencode", path, []string{"permissions"}) {
-		t.Fatal("a manifest recording permission entries must let a reconcile mark an adopted one")
+	if !AdoptionOutcome("opencode", path, permissions, deny) {
+		t.Fatal("a marked record of the rule: the rule stays the operator's")
 	}
-	if !AdoptionMarksContainer("opencode", path, []string{"plugins"}) {
-		t.Fatal("the plugins entry is recorded, so an adopted one there would be marked")
+	// The same rule adopted while nothing covered it is on record unmarked,
+	// and the next reconcile will not mark it, whatever the container records.
+	manifestEnv(t)
+	unmarked := writeOpencodeDoc(t, preManifestV2)
+	if err := ReconcilePlaneInto(unmarked, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
+		t.Fatal(err)
 	}
+	if AdoptionOutcome("opencode", unmarked, permissions, deny) {
+		t.Fatal("an unmarked record of the rule must not promise that disable leaves it")
+	}
+	// No record of the deny, in a container the manifest records: the plain
+	// merge appended the external_directory ask, and the operator's ask rule
+	// is still in place.
+	manifestEnv(t)
+	ask := writeOpencodeDoc(t, `{"plugins":["/opt/acme"],"permissions":[{"action":"execute","resource":"*","effect":"ask"}]}`)
+	if err := MergePlaneInto(ask, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
+		t.Fatal(err)
+	}
+	if !AdoptionOutcome("opencode", ask, permissions, deny) {
+		t.Fatal("an unrecorded rule in a recorded container is marked when adopted")
+	}
+	// No record of the rule, in a container the manifest does not record.
 	manifestEnv(t)
 	pluginsOnly := writeOpencodeDoc(t, `{"plugins":["/opt/acme"],"permissions":[{"action":"external_directory","resource":"*","effect":"ask"},{"action":"execute","resource":"*","effect":"deny"}]}`)
 	if err := MergePlaneInto(pluginsOnly, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
 		t.Fatal(err)
 	}
-	if AdoptionMarksContainer("opencode", pluginsOnly, []string{"permissions"}) {
+	if AdoptionOutcome("opencode", pluginsOnly, permissions, deny) {
 		t.Fatal("a manifest recording only the plugins entry says nothing about the permission rules")
 	}
+	// No manifest at all.
 	manifestEnv(t)
 	none := writeOpencodeDoc(t, `{}`)
-	if AdoptionMarksContainer("opencode", none, []string{"permissions"}) {
+	if AdoptionOutcome("opencode", none, permissions, deny) {
 		t.Fatal("with no manifest nothing can be marked")
 	}
 }
@@ -416,6 +439,40 @@ func TestDriftIgnoresAnAdoptedEntryTheOperatorChanged(t *testing.T) {
 		writeJSON(t, path, doc)
 		assertCleanDrift(t, path, "after the operator deleted their rule")
 	})
+}
+
+// The operator deletes their adopted rule, and a later merge appends
+// Guardrail's deny in its place. That entry is Guardrail's: the record of
+// the operator's rule must not lend it the mark, or `plane disable` would
+// leave Guardrail's rule behind.
+func TestAGuardrailRuleReappendedAfterTheOperatorDeletedTheirsIsNotMarked(t *testing.T) {
+	deleteTheRule := func(t *testing.T) string {
+		t.Helper()
+		path := adoptedOpenCode(t)
+		doc := readDoc(t, path)
+		doc["permissions"] = []any{map[string]any{"action": "external_directory", "resource": "*", "effect": "ask"}}
+		writeJSON(t, path, doc)
+		return path
+	}
+	for _, tc := range []struct {
+		name  string
+		merge func(string, string, Fragment) error
+	}{
+		{"reconcile", ReconcilePlaneInto},
+		{"plain merge", MergePlaneInto},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := deleteTheRule(t)
+			if err := tc.merge(path, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
+				t.Fatal(err)
+			}
+			assertAdopted(t, "execute", false)
+			report, err := RemovePlaneFromReporting(path, "opencode")
+			if err != nil || report.Fallback || report.LeftAdopted != 0 || report.Removed != 3 {
+				t.Fatalf("disable must take every recorded entry, the re-appended rule included: %+v, %v", report, err)
+			}
+		})
+	}
 }
 
 // One manifest per plane: a merge into another document, which is what

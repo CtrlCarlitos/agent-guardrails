@@ -93,10 +93,10 @@ func readOpencodeCodeMode(path string) (mode opencodeCodeMode, effect, resource 
 
 // formatOpencodeCodeMode renders a state doctor reports. on is whether Code
 // Mode is offered; ok is false for opencodeCodeModeUnknown, which prints
-// nothing and counts nothing. recorded is whether a reconcile would mark an
-// adopted permission rule as the operator's, because the manifest already
-// records one there: the own-rule line promises that `plane disable` leaves
-// the rule only when it is true (ADR-0043).
+// nothing and counts nothing. recorded is whether a reconcile would record
+// the execute deny as the operator's (`genconfig.AdoptionOutcome`, for that
+// very rule): the own-rule line promises that `plane disable` leaves the
+// rule only when it is true (ADR-0043).
 func formatOpencodeCodeMode(mode opencodeCodeMode, effect, resource string, recorded bool) (line string, on, ok bool) {
 	switch mode {
 	case opencodeCodeModeOff:
@@ -105,7 +105,7 @@ func formatOpencodeCodeMode(mode opencodeCodeMode, effect, resource string, reco
 		return "opencode code mode: on; Code Mode tools and MCP tools are reachable only through execute, which Guardrail denies; run guardrail setup", true, true
 	case opencodeCodeModeOnOwnRule:
 		const advice = "To turn Code Mode off, make that rule deny execute for resource *, then run guardrail setup so the manifest records it "
-		outcome := "(no manifest covers these rules yet, so it is recorded as Guardrail's and plane disable takes it)"
+		outcome := "(it is recorded as Guardrail's this time, so plane disable takes it)"
 		if recorded {
 			outcome = "as yours (plane disable leaves it in place)"
 		}
@@ -129,7 +129,16 @@ func printOpencodeCodeMode(stdout io.Writer) int {
 		return 0
 	}
 	mode, effect, resource := readOpencodeCodeMode(path)
-	recorded := genconfig.AdoptionMarksContainer("opencode", path, []string{"permissions"})
+	// The rule the advice produces is Guardrail's own execute deny; ask
+	// about that rule, not the container, because a record of it may already
+	// exist unmarked (ADR-0043).
+	var deny any
+	for _, rule := range genconfig.OpencodeV2PermissionRules() {
+		if r, ok := rule.(map[string]any); ok && r["action"] == "execute" {
+			deny = rule
+		}
+	}
+	recorded := genconfig.AdoptionOutcome("opencode", path, []string{"permissions"}, deny)
 	line, on, ok := formatOpencodeCodeMode(mode, effect, resource, recorded)
 	if !ok {
 		return 0

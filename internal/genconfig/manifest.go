@@ -200,9 +200,16 @@ func recordOwnership(plane, target string, before, after map[string]any, reconci
 			// Without pruning, replaced hook groups remain "missing" forever.
 			live := make([]ManifestEntry, 0, len(existing.Entries))
 			for _, entry := range existing.Entries {
-				if _, present := currentValue(after, entry); present {
-					live = append(live, entry)
+				if _, present := currentValue(after, entry); !present {
+					continue
 				}
+				// A marked entry that was absent before this merge was the
+				// operator's, and they removed it. What matches it now was
+				// written by this merge, and must not inherit the mark.
+				if _, had := currentValue(before, entry); entry.Adopted && !had {
+					continue
+				}
+				live = append(live, entry)
 			}
 			fresh = mergeOwnership(live, fresh)
 		} else {
@@ -216,6 +223,12 @@ func recordOwnership(plane, target string, before, after map[string]any, reconci
 				_, wasPresent := currentValue(before, entry)
 				_, isPresent := currentValue(after, entry)
 				if wasPresent && !isPresent {
+					continue
+				}
+				// The operator removed a marked entry before this merge: its
+				// record ends here, so a rule this merge appends in its place
+				// is recorded as Guardrail's.
+				if entry.Adopted && !wasPresent {
 					continue
 				}
 				live = append(live, entry)
@@ -286,16 +299,24 @@ func recordedContainers(m *Manifest) map[string]bool {
 	return out
 }
 
-// AdoptionMarksContainer reports whether a reconcile merging into the
-// document at path would mark an entry it adopts under container as the
-// operator's: only when a manifest for that very document already records
-// an entry there, so a Guardrail write to that container would have been
-// recorded. A manifest that records nothing — one a plain merge wrote on a
-// host whose entries predate it — proves nothing (ADR-0043).
-func AdoptionMarksContainer(plane, path string, container []string) bool {
+// AdoptionOutcome reports whether a reconcile that adopts an entry with this
+// value under container into the document at path would record it as the
+// operator's. An entry already on record keeps the mark it has, because a
+// reconcile skips claimed identities. An unrecorded one is marked only when
+// the manifest for that very document already records an entry in that
+// container: Guardrail was recording there, so an unclaimed entry appeared
+// without it. A manifest that records nothing there proves nothing: a plain
+// merge writes one on a host whose entries predate the record (ADR-0043).
+func AdoptionOutcome(plane, path string, container []string, value any) bool {
 	m, _ := LoadManifest(plane)
 	if m == nil || !sameTarget(m.Target, path) {
 		return false
+	}
+	identity := entryIdentity(ManifestEntry{Path: container, Value: value})
+	for _, entry := range m.Entries {
+		if entryIdentity(entry) == identity {
+			return entry.Adopted
+		}
 	}
 	return recordedContainers(m)[joinPath(container)]
 }
