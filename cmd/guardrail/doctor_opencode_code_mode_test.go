@@ -27,6 +27,16 @@ func opencodeCodeModeOwnRuleLine(effect, resource string) string {
 		"(plane disable leaves it in place)"
 }
 
+// opencodeCodeModeOwnRuleLineUnrecorded is the own-rule line when no manifest
+// records the permission rules yet: setup then records the rule as
+// Guardrail's, and plane disable takes it.
+func opencodeCodeModeOwnRuleLineUnrecorded(effect, resource string) string {
+	return "opencode code mode: on; your own execute rule (" + effect + ", resource " + resource + ") decides and Guardrail leaves it alone; " +
+		"Code Mode tools and MCP tools are reachable only through execute, which Guardrail denies. " +
+		"To turn Code Mode off, make that rule deny execute for resource *, then run guardrail setup so the manifest records it " +
+		"(no manifest covers these rules yet, so it is recorded as Guardrail's and plane disable takes it)"
+}
+
 // codeModeSandbox enables Guardrail on a detected OpenCode 2 in a sandbox
 // and returns the plane configuration path.
 func codeModeSandbox(t *testing.T) string {
@@ -375,4 +385,50 @@ func TestReadOpencodeCodeModeIgnoresMalformedEntries(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Without a record of the permission rules — no manifest, or one that
+// records only the plugins entry — setup adopts the rule unmarked and
+// `plane disable` takes it. The line says so instead of promising otherwise.
+func TestDoctorOpencodeCodeModeOwnRuleLineSaysWhenDisableTakesTheRule(t *testing.T) {
+	const ownAsk = `[{"action":"external_directory","resource":"*","effect":"ask"},{"action":"execute","resource":"*","effect":"ask"}]`
+	t.Run("no manifest", func(t *testing.T) {
+		path := codeModeSandbox(t)
+		dir, err := genconfig.ManifestDir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(filepath.Join(dir, "opencode.json")); err != nil {
+			t.Fatal(err)
+		}
+		writePlanePermissions(t, path, ownAsk)
+		assertCodeModeLine(t, path, "", 1, opencodeCodeModeOwnRuleLineUnrecorded("ask", "*"))
+	})
+	t.Run("manifest records only the plugins entry", func(t *testing.T) {
+		path := codeModeSandbox(t)
+		m, err := genconfig.LoadManifest("opencode")
+		if err != nil || m == nil {
+			t.Fatalf("manifest not written: %v", err)
+		}
+		kept := m.Entries[:0]
+		for _, entry := range m.Entries {
+			if len(entry.Path) == 1 && entry.Path[0] == "plugins" {
+				kept = append(kept, entry)
+			}
+		}
+		m.Entries = kept
+		dir, err := genconfig.ManifestDir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.MarshalIndent(m, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "opencode.json"), append(raw, '\n'), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		writePlanePermissions(t, path, ownAsk)
+		assertCodeModeLine(t, path, "", 1, opencodeCodeModeOwnRuleLineUnrecorded("ask", "*"))
+	})
 }
