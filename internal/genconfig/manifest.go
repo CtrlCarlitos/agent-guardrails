@@ -407,6 +407,9 @@ type RemovalReport struct {
 	// Fallback is set when no manifest was available and removal had to work
 	// from the in-band markers alone.
 	Fallback bool
+	// LeftAdopted counts recorded entries left in place because a reconcile
+	// adopted them: the operator had them first (#766, ADR-0043).
+	LeftAdopted int
 }
 
 // matchesRecorded reports whether a list element is the recorded entry value.
@@ -441,6 +444,11 @@ func applyManifestRemoval(doc map[string]any, m *Manifest) RemovalReport {
 	// Reverse order so nested containers empty from the inside out.
 	for i := len(m.Entries) - 1; i >= 0; i-- {
 		entry := m.Entries[i]
+		// An adopted entry is the operator's, whatever its value is now.
+		if entry.Adopted {
+			report.LeftAdopted++
+			continue
+		}
 		if entry.Key == "" {
 			parent, ok := containerAt(doc, entry.Path[:len(entry.Path)-1])
 			if !ok {

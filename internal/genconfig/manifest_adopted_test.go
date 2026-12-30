@@ -165,3 +165,119 @@ func TestManifestWithoutTheAdoptedFieldReadsAsUnmarked(t *testing.T) {
 	assertAdopted(t, "external_directory", false)
 	assertAdopted(t, "execute", false)
 }
+
+// adoptedOpenCode reaches the state #766 is about: a manifest exists, the
+// operator's execute deny was never recorded, and a reconcile has adopted
+// and marked it. The document keeps the operator's own plugin, /opt/acme.
+// It returns the document path.
+func adoptedOpenCode(t *testing.T) string {
+	t.Helper()
+	manifestEnv(t)
+	path := writeOpencodeDoc(t, `{"plugins":["/opt/acme"],"permissions":[{"action":"execute","resource":"*","effect":"deny"}]}`)
+	if err := MergePlaneInto(path, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ReconcilePlaneInto(path, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
+		t.Fatal(err)
+	}
+	assertAdopted(t, "execute", true)
+	return path
+}
+
+// assertOnlyRule fails unless the document's permissions are exactly one
+// rule with the given action and effect, and its plugins are the operator's.
+func assertOnlyRule(t *testing.T, path, action, effect string) {
+	t.Helper()
+	doc := readDoc(t, path)
+	if plugins, _ := doc["plugins"].([]any); len(plugins) != 1 || plugins[0] != "/opt/acme" {
+		t.Fatalf("plugins = %#v, want only the operator's /opt/acme", doc["plugins"])
+	}
+	perms, _ := doc["permissions"].([]any)
+	if len(perms) != 1 {
+		t.Fatalf("permissions = %#v, want only the %s rule", perms, action)
+	}
+	if rule, _ := perms[0].(map[string]any); rule["action"] != action || rule["effect"] != effect {
+		t.Fatalf("permissions = %#v, want only %s %s", perms, action, effect)
+	}
+}
+
+func TestDisableLeavesAdoptedEntriesAndRemovesGuardrailsOwn(t *testing.T) {
+	path := adoptedOpenCode(t)
+	report, err := RemovePlaneFromReporting(path, "opencode")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Fallback || report.LeftAdopted != 1 || report.Removed != 2 {
+		t.Fatalf("report = %+v; want no fallback, 1 left adopted, 2 removed (plugins entry and the external_directory ask)", report)
+	}
+	assertOnlyRule(t, path, "execute", "deny")
+	if m, _ := LoadManifest("opencode"); m != nil {
+		t.Fatalf("the manifest must be cleared after removal: %+v", m)
+	}
+}
+
+// A marked entry is the operator's whatever its value is now.
+func TestDisableLeavesAnAdoptedEntryTheOperatorEditedAgain(t *testing.T) {
+	path := adoptedOpenCode(t)
+	doc := readDoc(t, path)
+	doc["permissions"] = []any{
+		map[string]any{"action": "external_directory", "resource": "*", "effect": "ask"},
+		map[string]any{"action": "execute", "resource": "*", "effect": "allow"},
+	}
+	writeJSON(t, path, doc)
+	report, err := RemovePlaneFromReporting(path, "opencode")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Fallback || report.LeftAdopted != 1 || report.Removed != 2 {
+		t.Fatalf("report = %+v; want no fallback, 1 left adopted, 2 removed", report)
+	}
+	assertOnlyRule(t, path, "execute", "allow")
+}
+
+// Without a manifest, removal cannot tell whose an entry is: entries shaped
+// like current output go, as ADR-0028 amendment 1 records for the fallback.
+func TestFallbackRemovalStillRemovesGeneratedShapedEntries(t *testing.T) {
+	path := adoptedOpenCode(t)
+	dir, err := ManifestDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, "opencode.json")); err != nil {
+		t.Fatal(err)
+	}
+	report, err := RemovePlaneFromReporting(path, "opencode")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !report.Fallback || report.LeftAdopted != 0 {
+		t.Fatalf("report = %+v; want the fallback, nothing left adopted", report)
+	}
+	doc := readDoc(t, path)
+	if plugins, _ := doc["plugins"].([]any); len(plugins) != 1 || plugins[0] != "/opt/acme" {
+		t.Fatalf("plugins = %#v, want only the operator's /opt/acme", doc["plugins"])
+	}
+	if perms, _ := doc["permissions"].([]any); len(perms) != 0 {
+		t.Fatalf("the fallback removes generated-shaped entries: %#v", perms)
+	}
+}
+
+// The accepted wrinkle: after a disable and a later enable the rule is
+// unclaimed once, until a reconcile adopts it again.
+func TestAfterDisableAndEnableAnAdoptedRuleIsStaleUntilReconcile(t *testing.T) {
+	path := adoptedOpenCode(t)
+	if _, err := RemovePlaneFromReporting(path, "opencode"); err != nil {
+		t.Fatal(err)
+	}
+	if err := MergePlaneInto(path, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
+		t.Fatal(err)
+	}
+	if report, err := DriftFor("opencode", path); err != nil || len(report.Stale) != 1 {
+		t.Fatalf("after disable and enable: stale = %v, %v; want the operator's deny unclaimed once", report.Stale, err)
+	}
+	if err := ReconcilePlaneInto(path, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
+		t.Fatal(err)
+	}
+	assertCleanDrift(t, path, "after the reconcile")
+	assertAdopted(t, "execute", true)
+}
