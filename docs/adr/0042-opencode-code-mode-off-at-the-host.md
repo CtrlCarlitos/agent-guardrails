@@ -125,7 +125,7 @@ unclaimed once, until a reconcile adopts it again.
   had no contract entry and each asked as `unknown-native-tool`; #761
   contracted sixteen, named as the host registers them at v2.4.3: every
   tool the `opencode` and `automation` namespaces and the two generators
-  register there.
+  register unconditionally there.
 - `CapabilityExternal`, a per-call operator ask (ADR-0018): the schedulers'
   changes (`automation_create`, `pause`, `resume`, `delete`), the
   generators, the worktree and session movers (`opencode_worktree_create`,
@@ -153,6 +153,14 @@ unclaimed once, until a reconcile adopts it again.
 - Under `unknown_tool_posture = "deny"` the sixteen were denied before,
   because the posture governs unclassified tools only; it no longer reaches
   them.
+- Not contracted: the tools a host flag adds to the `opencode` namespace at
+  that tag, each `codemode: true` and so listed directly when its flag is
+  on. They are `opencode_artifact_create`, `_read`, `_update` and `_delete`
+  (`plugin/artifact.ts`, flag `artifacts`; `create` publishes),
+  `opencode_session_search` and `opencode_session_read`
+  (`plugin/session-search.ts`, flag `sqlite_fts`), and
+  `opencode_session_interrupt` (`plugin/session-interrupt.ts`, flag
+  `full_codemode`). Each asks as `unknown-native-tool` until it is listed.
 - OpenCode 1 is unchanged.
 - Cost: every Code Mode tool's schema is listed in each request instead of
   one `execute` tool.
@@ -184,6 +192,6 @@ unclaimed once, until a reconcile adopts it again.
   through Guardrail. An `execute` allow rule of their own is left alone, the
   hook backstop still denies `execute`, and doctor says both.
 - ADR-0034 decision 3's Permissions cell now lists two entries.
-- OpenCode's own Code Mode tools are contracted by #761, sixteen in all
-  (decision 5). A tool the host adds later asks as unknown until it is
-  listed.
+- The sixteen Code Mode tools OpenCode registers unconditionally are
+  contracted by #761 (decision 5). A tool a host flag adds, or one a later
+  host adds, asks as unknown until it is listed.

@@ -29,10 +29,11 @@ var opencodeTools = []ToolSpec{
 	// or session, or reaches an MCP server. The two listers reach one, live
 	// on every call, though they return metadata and never a body, so they
 	// ask like the body read and like Claude and Antigravity (Codex denies).
-	// Safe control: what the host reads from its own tables, the project's
-	// worktrees and automations, and its provider and model catalog. Names as
-	// the host registers them at v2.4.3: a namespaced tool is
-	// `<namespace>_<name>`. A tool missing here still asks (unknown).
+	// Safe control: what the host reads from its own state: the project's
+	// worktree table and automations, and the provider and model catalog it
+	// holds in memory. Names as the host registers them at v2.4.3: a
+	// namespaced tool is `<namespace>_<name>`. A tool missing here still
+	// asks (unknown), the ones a host flag adds included.
 	{"automation_create", "automation_create", policy.CapabilityExternal},
 	{"automation_list", "automation_list", policy.CapabilitySafeControl},
 	{"automation_pause", "automation_pause", policy.CapabilityExternal},
