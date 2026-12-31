@@ -73,6 +73,19 @@ Facts, measured 2026-12-29 against main `8e6e8bf`:
    is optional, and a manifest written before it existed reads as unmarked.
 7. **Drift.** A marked entry is the operator's to change or remove. When
    they do, it is neither missing nor edited, and it is never stale.
+8. **Scope.** Since #770 the adoption loop reads the fragment the merge
+   wrote, so every plane's generated entries are candidates; the legacy list
+   follows, for entries a release retired. Before, only Claude and OpenCode
+   had a list, and it spelled the binary and the plugin by bare name, so on
+   a real host it matched `permissions.allow` and OpenCode 2's permission
+   rules and nothing else: a cleared-state or pre-manifest host on every
+   plane ended a reconcile with a manifest that recorded next to nothing.
+   That manifest exists, and a manifest that exists owes no reconcile, so
+   upgrading repairs none of those hosts. A `plane disable` followed by a
+   `plane enable` repairs one, because the disable clears the record; so
+   does deleting the plane's record file (`manifests/<plane>.json`, or
+   `manifests/<plane>-<digest>.json` once #769 has saved it) and running
+   `guardrail setup` (#776).
 
 ## Rejected alternatives
 
@@ -99,13 +112,20 @@ Facts, measured 2026-12-29 against main `8e6e8bf`:
 - The promise holds for one disable. The first `plane disable` clears the
   manifest; with the record gone, the fallback removal takes the rule, as it
   does for every entry.
-- There is one manifest per plane. A merge into another document for the
-  same plane, which is what `guardrail sync` does for a repository's own
-  settings, moves the record there, and the first document's rule loses its
-  mark. #769 tracks per-target manifests.
+- There is one record per plane and target (#769). A merge into another
+  document for the same plane, which is what `guardrail sync` does for a
+  repository's own settings, used to move the record there, and the first
+  document's rule lost its mark; it now leaves both in place.
 - A pre-manifest entry the operator wrote is adopted unmarked, so a disable
   takes it. Of the two errors the manifest cannot tell apart, that is the
   milder one.
+- A host the earlier reconcile already recorded is not repaired by upgrading
+  (#770). Its manifest records next to nothing, nothing owes a reconcile,
+  and `plane disable` still leaves the hooks or the plugin registered.
+  `plane disable` then `plane enable` repairs it, as does deleting the
+  plane's record file (`manifests/<plane>.json`, or
+  `manifests/<plane>-<digest>.json` once #769 has saved it) and running
+  `guardrail setup`; #776 tracks a repair that runs by itself.
 - After a disable and a later enable the rule is stale once, until a
   reconcile adopts it again.
 - An adopted entry the operator changes or removes is not reported as drift.

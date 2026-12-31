@@ -49,7 +49,7 @@ func DriftFor(plane, path string) (DriftReport, error) {
 		return report, fmt.Errorf("%s is not a JSON object", path)
 	}
 
-	manifest, _ := LoadManifest(plane)
+	manifest, _ := LoadManifest(plane, path)
 	if manifest == nil || !sameTarget(manifest.Target, path) {
 		report.NoManifest = true
 		return report, nil

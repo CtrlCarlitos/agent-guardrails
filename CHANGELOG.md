@@ -6,7 +6,68 @@ explicitly in **Breaking** notes.
 
 ## Unreleased
 
+### Adapter
+- **Record a pathless read, edit or write in the OpenCode plugin's failure log (#763).**
+  When a path tool reaches the plugin's hook without a `path` (or
+  `filePath`), the engine denies it with `capability-input-missing` and the
+  identical retry usually goes through, which left nothing to investigate.
+  The plugin now writes one `pathless tool=<name>` line to
+  `plugin-failures.log` when the call arrives: the argument key names, the
+  input's shape, the path's type, and whether an earlier call to the hook
+  carried the same event object (`eventReused`) or the same input object
+  (`inputReused`). Every call is remembered, pathless or not, so the reuse
+  the issue describes, an object that an earlier call carried with its path,
+  shows on the first pathless sighting. Never a value. An input that
+  refuses to be read is recorded as `<unreadable>`, down to a revoked proxy
+  on which not even the shape can be read, and the call then goes on as
+  before: diagnostics do not change mediation. An input that cannot be
+  serialized still fails closed at the envelope, as it always has.
+  `TestOpencodePluginV2LogsAPathlessPathTool` drives the V2 hook under node,
+  checks the lines, and checks that the engine was reached for every call
+  that can be serialized.
+
 ### Ownership manifest
+- **One ownership record per plane and target (#769).**
+  The record's file is now `manifests/<plane>-<digest>.json`, the digest
+  taken from the target document's path. Before, there was one per plane, so
+  a merge into a second document for the same plane, which is what
+  `guardrail sync` does for a repository's own settings, moved the record
+  there: the first document then read as "no manifest", the next
+  `guardrail setup` re-enabled it, and an adopted rule lost its mark, so
+  `plane disable` deleted a rule the operator typed. Each document now
+  keeps its own record and disables on it. The record's format is unchanged.
+  A record an earlier release wrote as `manifests/<plane>.json` is still
+  read for the document it names, and moves to its own file the first time
+  that document is saved; one naming another document is left for it.
+- **A reconcile adopts what the merge writes, on every plane (#770).**
+  `recordOwnership` takes the merged `Fragment` and adopts from it before
+  the legacy list, which stays for entries a release retired. On a real host
+  that list matched next to nothing: it spelled the binary and the plugin
+  by bare name (`guardrail`, `guardrail.js`), where a settings file carries
+  the installed absolute paths. Measured on `c6e8a0e`: a reconcile on a
+  pre-manifest install or after a cleared state recorded 1 of Claude's 6
+  entries (`permissions.allow`), 0 of OpenCode 1's 1, OpenCode 2's two
+  permission rules but not `plugins`, and nothing on Codex or Antigravity.
+  Doctor read the ownership as clean, and `plane disable` took that one
+  Claude entry and nothing elsewhere, leaving every hook group and the
+  plugin registered. This release records every entry the merge generates.
+  `TestReconcileAdoptsWhatTheMergeWritesOnEveryPlane` covers the five shapes,
+  each seeded with the paths production passes: reconcile, clean drift, then
+  a disable that removes what Guardrail wrote and leaves the operator's
+  entry.
+  **Upgrading does not repair a host the earlier reconcile already
+  recorded.** Its manifest exists, so `guardrail setup` owes nothing and the
+  fixed reconcile never runs. On this release `guardrail plane disable
+  <plane>` then `guardrail plane enable <plane>` repairs it: the disable
+  clears the record, so the enable owes the reconcile, which adopts every
+  entry. `TestPlaneDisableThenEnableRepairsAHostTheReleasedReconcileRecorded`
+  runs both steps the way the approval daemon applies them, and on
+  `c6e8a0e` fails with 1, 0, 0 and 0 entries recorded against 6, 1, 3 and
+  3. Deleting the plane's record file under
+  `%LOCALAPPDATA%\guardrail\manifests\` on Windows or
+  `$XDG_STATE_HOME/guardrail/manifests/` elsewhere (`<plane>.json`, or
+  `<plane>-<digest>.json` once #769 has saved it) and running `guardrail
+  setup` is the other route. #776 tracks a repair that runs by itself.
 - **An entry this release's reconcile adopts keeps its provenance: `plane disable` leaves it (#766, ADR-0043).**
   `ManifestEntry` gains an optional `adopted` field. A reconcile sets it
   only when it adopts a rule that matches current output, no entry records

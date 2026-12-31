@@ -206,7 +206,7 @@ func TestManifestRecordsOpencodeV2Entries(t *testing.T) {
 	if err := MergePlaneInto(path, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
 		t.Fatal(err)
 	}
-	m, err := LoadManifest("opencode")
+	m, err := LoadManifest("opencode", path)
 	if err != nil || m == nil {
 		t.Fatalf("manifest not written: %v", err)
 	}

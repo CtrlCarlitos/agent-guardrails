@@ -1,6 +1,8 @@
 package genconfig
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -87,6 +89,26 @@ func ManifestDir() (string, error) {
 	return filepath.Join(base, "guardrail", "manifests"), nil
 }
 
+// ManifestPath is the ownership record's file for one plane and one target
+// document: manifests/<plane>-<digest>.json, the digest being the first
+// sixteen hex characters of SHA-256 over the cleaned target path, the
+// normalization sameTarget compares by (#769).
+func ManifestPath(plane, path string) (string, error) {
+	dir, err := ManifestDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, plane+"-"+targetDigest(path)+".json"), nil
+}
+
+func targetDigest(path string) string {
+	sum := sha256.Sum256([]byte(filepath.Clean(path)))
+	return hex.EncodeToString(sum[:8])
+}
+
+// manifestPath is the per-plane record every release before #769 wrote:
+// manifests/<plane>.json. It is read for the document its Target names
+// until a save for that document moves it, and nothing writes it any more.
 func manifestPath(plane string) (string, error) {
 	dir, err := ManifestDir()
 	if err != nil {
@@ -95,31 +117,51 @@ func manifestPath(plane string) (string, error) {
 	return filepath.Join(dir, plane+".json"), nil
 }
 
-// LoadManifest reads a plane's manifest. A missing, unreadable or
-// newer-versioned manifest returns nil without an error: every installation
-// that exists today has none, and state directories get cleared, so absence is
-// an ordinary condition the caller degrades through rather than an failure.
-func LoadManifest(plane string) (*Manifest, error) {
-	path, err := manifestPath(plane)
+// LoadManifest reads the record for the document at path: its own file, and
+// otherwise the per-plane record every release before #769 wrote, which is
+// this document's only while it names it. Reading never writes. A missing,
+// unreadable or newer-versioned record returns nil without an error: every
+// installation that exists today has none, and state directories get
+// cleared, so absence is an ordinary condition the caller degrades through
+// rather than an failure.
+func LoadManifest(plane, path string) (*Manifest, error) {
+	file, err := ManifestPath(plane, path)
 	if err != nil {
 		return nil, err
 	}
-	raw, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
+	if m := readManifestFile(file); m != nil {
+		return m, nil
+	}
+	legacy, err := manifestPath(plane)
+	if err != nil {
+		return nil, err
+	}
+	m := readManifestFile(legacy)
+	if m == nil || !sameTarget(m.Target, path) {
 		return nil, nil
 	}
+	return m, nil
+}
+
+// readManifestFile returns nil for a missing, unreadable or
+// newer-versioned file.
+func readManifestFile(file string) *Manifest {
+	raw, err := os.ReadFile(file)
 	if err != nil {
-		return nil, nil
+		return nil
 	}
 	var m Manifest
 	if err := json.Unmarshal(raw, &m); err != nil || m.Version != manifestVersion {
-		return nil, nil
+		return nil
 	}
-	return &m, nil
+	return &m
 }
 
+// saveManifest writes the record to its document's file. A per-plane record
+// for that same document retires with the write (#769); one for another
+// document is left for it.
 func saveManifest(m Manifest) error {
-	path, err := manifestPath(m.Plane)
+	path, err := ManifestPath(m.Plane, m.Target)
 	if err != nil {
 		return err
 	}
@@ -157,6 +199,11 @@ func saveManifest(m Manifest) error {
 		os.Remove(name)
 		return err
 	}
+	if legacy, err := manifestPath(m.Plane); err == nil {
+		if old := readManifestFile(legacy); old != nil && sameTarget(old.Target, m.Target) {
+			_ = os.Remove(legacy)
+		}
+	}
 	return nil
 }
 
@@ -184,7 +231,7 @@ func snapshot(doc map[string]any) map[string]any {
 // record of everything the first merge wrote. The entries would still be in
 // the settings file with nothing left that knows they are guardrail's, which
 // is the exact condition the manifest exists to end.
-func recordOwnership(plane, target string, before, after map[string]any, reconcile bool) {
+func recordOwnership(plane, target string, before, after map[string]any, reconcile bool, merged Fragment) {
 	if plane == "" {
 		return
 	}
@@ -192,7 +239,7 @@ func recordOwnership(plane, target string, before, after map[string]any, reconci
 	// What the manifest already recorded decides which adopted entries are
 	// the operator's: see the adoption loop below.
 	containers := map[string]bool{}
-	if existing, _ := LoadManifest(plane); existing != nil && sameTarget(existing.Target, target) {
+	if existing, _ := LoadManifest(plane, target); existing != nil && sameTarget(existing.Target, target) {
 		containers = recordedContainers(existing)
 		if reconcile {
 			// Drop recorded entries that no longer exist, while retaining
@@ -250,12 +297,25 @@ func recordOwnership(plane, target string, before, after map[string]any, reconci
 	// pre-manifest install (#521), so they are adopted unmarked. An identity
 	// already on record is skipped: an entry Guardrail appended is never
 	// re-marked.
-	if fragment, ok := fallbackFragment(plane); reconcile && ok {
+	//
+	// What this merge wrote comes first, so every plane's generated entries
+	// are adoption candidates (#770): before, only a legacy list for Claude
+	// and OpenCode was read, and a cleared-state Codex or Antigravity host
+	// stayed unrecorded. The legacy list follows, for entries a release
+	// retired from the fragment.
+	if reconcile {
 		claimed := make(map[string]bool, len(fresh))
 		for _, entry := range fresh {
 			claimed[entryIdentity(entry)] = true
 		}
-		for _, entry := range ownershipEntries(map[string]any{}, fragment, nil) {
+		var candidates []ManifestEntry
+		if merged != nil {
+			candidates = append(candidates, ownershipEntries(map[string]any{}, merged, nil)...)
+		}
+		if legacy, ok := legacyFloorFragment(plane); ok {
+			candidates = append(candidates, ownershipEntries(map[string]any{}, legacy, nil)...)
+		}
+		for _, entry := range candidates {
 			if claimed[entryIdentity(entry)] {
 				continue
 			}
@@ -308,7 +368,7 @@ func recordedContainers(m *Manifest) map[string]bool {
 // without it. A manifest that records nothing there proves nothing: a plain
 // merge writes one on a host whose entries predate the record (ADR-0043).
 func AdoptionOutcome(plane, path string, container []string, value any) bool {
-	m, _ := LoadManifest(plane)
+	m, _ := LoadManifest(plane, path)
 	if m == nil || !sameTarget(m.Target, path) {
 		return false
 	}
