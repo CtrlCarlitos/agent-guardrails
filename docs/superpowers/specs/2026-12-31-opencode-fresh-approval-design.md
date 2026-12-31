@@ -2,7 +2,11 @@
 
 **Status:** approach approved by the operator, 2026-12-31, in conversation:
 scope B and the contract-driven design below, out of three scopes and three
-mechanisms. Size: small, one PR.
+mechanisms. Size: small, one PR. As built, 2026-12-31: the mark is a set
+beside the OpenCode table, `openCodeFreshApprovalTools`, not a `ToolSpec`
+field. The entries of all four planes' tables are positional literals,
+about 160 of them, and a field would have rewritten them all for one bit.
+`FreshApprovalCall(spec, arguments)` keeps the signature below.
 
 ## Intent
 

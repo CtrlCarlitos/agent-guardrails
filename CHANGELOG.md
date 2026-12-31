@@ -103,6 +103,22 @@ explicitly in **Breaking** notes.
   one-line mutation of the code it guards.
 
 ### Plane Contract & Engine
+- **A retry no longer approves a scheduled job or a forced worktree removal on OpenCode (#777).**
+  An Engine ask on OpenCode is answered by the host permission dialog when
+  the host shows one, and otherwise by retry inference: an identical call
+  within ten minutes is approved as `ask-approved-by-retry` (ADR-0011), and
+  only four `P6` shell rules were exempt. `opencode_worktree_remove` with
+  `force: true`, and an `automation_create` that is not a plain prompt to a
+  session, so one that runs a shell command or a code program or watches an
+  MCP event, now need a fresh approval. The plane contract marks them, the
+  adapter resolves the mark against the call's arguments, the verdict of
+  the ask carries it, and the inference leaves that ask an ask. A call the
+  contract cannot read is marked. The host dialog still approves such a
+  call, the rule ID stays `capability-external`, and the guidance says to
+  approve in the host prompt or, where no prompt appears, that the operator
+  does the call themselves (`/automation` for a job, `git worktree remove
+  --force` for a worktree). An automation that only prompts a session keeps
+  the retry: that prompt is mediated when it fires.
 - **Contract OpenCode's own Code Mode tools, listed directly since #760 (#761).**
   `opencodeTools` gains sixteen entries, named as the host registers them
   at v2.4.3: every tool the `opencode` and `automation` namespaces and the

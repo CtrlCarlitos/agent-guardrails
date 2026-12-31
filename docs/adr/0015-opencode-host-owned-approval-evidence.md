@@ -50,3 +50,28 @@ guidance.
 - The floor's ask globs now double as dialog coverage; gaps fall back to
   retry inference and should be closed over time.
 - ADR-0011's ten-minute memory remains for the fallback path only.
+
+## Amendment 1 — calls the inference does not answer (2026-12-31, #777)
+
+Retry inference cannot tell an operator's "yes" from a model's blind retry.
+For two OpenCode tool calls that difference matters, and they now need a
+fresh approval, as `RequiresFreshApproval` asks of publication and
+deployment on the shell:
+
+- `opencode_worktree_remove` with `force: true`, which discards modified
+  and untracked files;
+- `automation_create`, unless its action is a plain prompt to a session on
+  a time trigger. A shell action is started by the scheduler, outside the
+  tool-call path the plugin mediates; a code action or an event watch runs
+  unattended too. A prompt automation is a prompt later, mediated when it
+  fires, and keeps the inference.
+
+The plane contract marks the two tools and resolves the mark against the
+call's arguments; anything it cannot read is marked. The verdict of an ask
+carries the mark, the inference leaves that ask an ask and records nothing
+a retry could cash in, and the guidance offers no retry. The host dialog is
+unchanged: `host_approved` still approves a marked call, so where the host
+itself prompts, a click is the approval. Where it does not, the operator
+does the call themselves: `/automation` for a job, `git worktree remove
+--force` for a worktree. The plugin still cannot raise a dialog, and
+`Automation.create` for a prompt action asserts nothing to hook.
