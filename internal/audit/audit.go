@@ -39,6 +39,11 @@ type Record struct {
 	RequestID             string   `json:"request_id,omitempty"`
 	Transport             string   `json:"transport,omitempty"`
 	CredentialFingerprint string   `json:"credential_fingerprint,omitempty"`
+	// FreshApproval marks an ask that an exact retry could not answer
+	// (#777), so `guardrail explain` prints the next step the agent was
+	// given. Absent on records written before it existed, and on every
+	// verdict that is not a marked ask.
+	FreshApproval bool `json:"fresh_approval,omitempty"`
 	// RepoRoot is the repository the hook evaluated the call for, so
 	// `guardrail explain` can default to "this repository" (#106). Empty on
 	// records written before it existed and on calls whose payload could not

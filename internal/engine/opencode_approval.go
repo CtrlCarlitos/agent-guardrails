@@ -184,7 +184,10 @@ func ApplyOpenCodeApproval(v policy.Verdict, key string, st *session.State, now 
 			delete(st.PendingApprovals, key)
 		}
 	case policy.Ask:
-		if v.RuleID == "" || policy.RequiresFreshApproval(v.RuleID) {
+		// A fresh-approval rule, or a call the plane contract marks (#777),
+		// is never answered by a retry: the pending entry a retry would cash
+		// in is not recorded.
+		if v.RuleID == "" || v.FreshApproval || policy.RequiresFreshApproval(v.RuleID) {
 			delete(st.PendingApprovals, key)
 			return v
 		}

@@ -82,6 +82,10 @@ type Verdict struct {
 	OperatorAction string
 	RequestID      string
 	ApprovalURL    string
+	// FreshApproval marks an ask that an exact retry cannot answer (#777):
+	// the call's tool is marked in the plane contract. The Engine sets it;
+	// the approval inference and the guidance read it. Never serialized.
+	FreshApproval bool `json:"-"`
 }
 
 func (v Verdict) IsZero() bool { return v.Decision == "" }

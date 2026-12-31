@@ -143,6 +143,10 @@ unclaimed once, until a reconcile adopts it again.
   `ListMcpResourcesTool` and Antigravity's `list_resources` do (Codex
   denies `list_mcp_resources`). An earlier draft of #761 allowed them as
   in-process reads; the source says otherwise.
+- `opencode_worktree_remove` with `force`, and an `automation_create` that
+  is not a plain prompt to a session, need a fresh approval (#777,
+  ADR-0015 amendment 1): a retry cannot answer their ask. The host prompt
+  can, and where none appears the operator does the call themselves.
 - `CapabilitySafeControl`, allowed: what the host reads from its own
   tables. `opencode_worktree_list` reads the project's worktree table,
   directory and strategy per row (`packages/core/src/worktree.ts`); no git

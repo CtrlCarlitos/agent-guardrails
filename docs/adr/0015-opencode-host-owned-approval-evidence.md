@@ -50,3 +50,34 @@ guidance.
 - The floor's ask globs now double as dialog coverage; gaps fall back to
   retry inference and should be closed over time.
 - ADR-0011's ten-minute memory remains for the fallback path only.
+
+## Amendment 1 — calls the inference does not answer (2026-12-31, #777)
+
+Retry inference cannot tell an operator's "yes" from a model's blind retry.
+For two OpenCode tool calls that difference matters, and they now need a
+fresh approval, as `RequiresFreshApproval` asks of publication and
+deployment on the shell:
+
+- `opencode_worktree_remove` with `force: true`, which discards modified
+  and untracked files;
+- `automation_create`, unless its action is a plain prompt to a session on
+  a time trigger. A shell action is started by the scheduler, outside the
+  tool-call path the plugin mediates; a code action or an event watch runs
+  unattended too; a prompt to a subagent starts a child session for each
+  run. A prompt automation is a prompt later, mediated when it fires, and
+  keeps the inference.
+
+The plane contract marks the two tools and resolves the mark against the
+call's arguments by exact key, as the host matches them; anything it cannot
+read is marked, and so is a case variant or a repeat of a deciding key,
+which `encoding/json`'s struct decoding would otherwise fold into one. The
+verdict of an ask carries the mark, the inference leaves that ask an ask
+and records nothing a retry could cash in, the audit record carries the
+mark so that `guardrail explain` prints the same next step, and the
+guidance offers no retry. The host dialog is unchanged: `host_approved`
+still approves a marked call, so where the host itself prompts, a click is
+the approval. Where it does not, the operator does the call themselves,
+`git worktree remove --force` for a worktree. An automation has no such
+path: the host prompts nothing for the call, and `/automation` has the
+model call the same tool, which meets the same ask. #782 tracks an
+in-band approval. The plugin still cannot raise a dialog.

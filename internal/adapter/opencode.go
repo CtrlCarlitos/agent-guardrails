@@ -74,6 +74,8 @@ func ParseOpencode(r io.Reader) (engine.ToolCall, error) {
 		HostApproved: p.HostApproved,
 		CWD:          p.CWD,
 		Raw:          raw,
+		// From the contract, narrowed by the arguments (#777).
+		FreshApproval: planecontract.FreshApprovalCall(spec, p.Arguments),
 	}
 	if tc.Capability == policy.CapabilityCommand {
 		tc.InputShape = "command"

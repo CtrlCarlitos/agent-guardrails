@@ -154,6 +154,12 @@ func cmdHook(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int
 			timing.since("daemon_roundtrip_ms", evalStarted)
 			if evalErr == nil {
 				v = applyWorktreeProvenance(tc, v, time.Now())
+				// The daemon round-trips the verdict as JSON, on which the
+				// contract's mark does not travel (#777); the call still
+				// carries it.
+				if v.Decision == policy.Ask && tc.FreshApproval {
+					v.FreshApproval = true
+				}
 				timing.transport("daemon")
 				return timing.emit(plane, antigravityPhase, tc, v, stdout, stderr)
 			}
@@ -521,6 +527,7 @@ func auditRecord(tc engine.ToolCall, v policy.Verdict, waivers []string) audit.R
 		OperatorAction: v.OperatorAction,
 		RequestID:      v.RequestID,
 		RepoRoot:       tc.RepoRoot,
+		FreshApproval:  v.FreshApproval,
 	}
 	if audit.TimingEnabled() {
 		rec.CallID = tc.CallID

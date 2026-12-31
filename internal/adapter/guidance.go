@@ -16,7 +16,7 @@ func Guidance(v policy.Verdict, action string) string {
 			return operatorAskGuidance(v)
 		}
 		tail := askAuditTail(v.RuleID)
-		if policy.RequiresFreshApproval(v.RuleID) {
+		if v.FreshApproval || policy.RequiresFreshApproval(v.RuleID) {
 			return fmt.Sprintf("Operator authorization required: %s. Exact action: %s. %s%s", v.Reason, action, askApprovalPath(v), tail)
 		}
 		// #446: a Windows-only suffix here ("in-session approval is not yet
@@ -75,6 +75,9 @@ func askApprovalPath(v policy.Verdict) string {
 	if v.RuleID == OperatorActionAskRuleID {
 		return operatorAskNextStep
 	}
+	if v.FreshApproval {
+		return freshApprovalToolCallPath
+	}
 	if policy.RequiresFreshApproval(v.RuleID) {
 		return "Approve this exact call in the host permission prompt. If no prompt appears, give the command to the operator to run in their terminal."
 	}
@@ -105,6 +108,12 @@ func askApprovalPath(v policy.Verdict) string {
 const OperatorActionAskRuleID = "operator-action-ask"
 
 const operatorAskNextStep = "If the operator approves, this exact command runs once and applies; do not run it again or another way. If they decline, or no prompt appears, do not retry or rephrase it: tell the operator what you need; they can run the command in their own terminal. Continue other work."
+
+// freshApprovalToolCallPath is the approval path for a tool call the plane
+// contract marks (#777): one an exact retry cannot answer. The host prompt
+// approves it; where the host asks nothing, the operator does the call
+// themselves, as they run a fresh-approval command in their own terminal.
+const freshApprovalToolCallPath = "Approve this exact call in the host permission prompt. If no prompt appears, this call needs the operator to do it themselves: say what you need, then wait. Do not retry this call on your own; a retry is not an approval."
 
 func operatorAskGuidance(v policy.Verdict) string {
 	return "Approve this " + v.Reason + "? Approve only if you asked for it. " + operatorAskNextStep
