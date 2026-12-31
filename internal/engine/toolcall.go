@@ -28,16 +28,20 @@ type ToolCall struct {
 	Paths              []string
 	Arguments          json.RawMessage // complete native argument payload when the plane exposes it
 	SessionID          string
-	CallID             string       // plane-native per-call identity when the plane exposes one
-	HostApproved       bool         // host-owned dialog approval evidence supplied by our adapter
-	HostAutoApproves   bool         // adapter-validated host posture: the host answers permission asks itself (auto/bypass mode, #559); never model-supplied
-	HostPermissionMode string       // adapter-observed host permission mode (e.g. "auto", "bypassPermissions")
-	PeerMessage        *PeerMessage // adapter-resolved local peer SendMessage target (#742)
-	PeerTargetKind     string       // "name", "uds", or "remote" for SendMessage guidance (#744)
-	CWD                string
-	RepoRoot           string // git top-level for CWD, or CWD if not a repo
-	Raw                json.RawMessage
-	PermittedRoots     []string // plane-owned writable roots for this call (e.g. Antigravity session brain dir)
+	CallID             string // plane-native per-call identity when the plane exposes one
+	HostApproved       bool   // host-owned dialog approval evidence supplied by our adapter
+	HostAutoApproves   bool   // adapter-validated host posture: the host answers permission asks itself (auto/bypass mode, #559); never model-supplied
+	HostPermissionMode string // adapter-observed host permission mode (e.g. "auto", "bypassPermissions")
+	// FreshApproval is adapter-resolved from the plane contract: an ask for
+	// this call is not answered by an exact retry (#777). Never
+	// model-supplied; the call's arguments only narrow the contract's mark.
+	FreshApproval  bool
+	PeerMessage    *PeerMessage // adapter-resolved local peer SendMessage target (#742)
+	PeerTargetKind string       // "name", "uds", or "remote" for SendMessage guidance (#744)
+	CWD            string
+	RepoRoot       string // git top-level for CWD, or CWD if not a repo
+	Raw            json.RawMessage
+	PermittedRoots []string // plane-owned writable roots for this call (e.g. Antigravity session brain dir)
 
 	// DegradedAllows carries adapter-reported records of calls that were
 	// allowed locally while the engine was unreachable (the B+ communication

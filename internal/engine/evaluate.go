@@ -29,6 +29,9 @@ func Evaluate(tc ToolCall, pol *policy.Policy) policy.Verdict {
 	if tc.HostAutoApproves && out.Decision == policy.Deny && out.RuleID == "P6.egress" {
 		out.Reason = autoEgressGrantHandoff(tc, out.Reason)
 	}
+	if out.Decision == policy.Ask && tc.FreshApproval {
+		out.FreshApproval = true
+	}
 	return out
 }
 
