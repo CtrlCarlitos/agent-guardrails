@@ -103,6 +103,36 @@ explicitly in **Breaking** notes.
   one-line mutation of the code it guards.
 
 ### Plane Contract & Engine
+- **Contract OpenCode's own Code Mode tools, listed directly since #760 (#761).**
+  `opencodeTools` gains sixteen entries, named as the host registers them
+  at v2.4.3: every tool the `opencode` and `automation` namespaces and the
+  two generators register unconditionally there. Thirteen are `CapabilityExternal`: a
+  per-call operator ask under `capability-external` (ADR-0018), instead of
+  an ask as an unclassified native tool. They are the schedulers' changes
+  (`automation_create`, `automation_pause`, `automation_resume`,
+  `automation_delete`), `generate_image`, `generate_video`, the worktree
+  and session movers (`opencode_worktree_create`, `opencode_worktree_remove`,
+  `opencode_session_move`, `opencode_session_rename`), and every call that
+  reaches an MCP server: `opencode_read_mcp_resource`,
+  `opencode_list_mcp_events` and `opencode_list_mcp_resources`. The two
+  listers ask the configured MCP servers live on every call and return
+  metadata, never a body; they ask because they reach the server, as they
+  do on Claude and Antigravity (ADR-0042 decision 5). Three are
+  `CapabilitySafeControl` and allow, each a read of what the host already
+  holds: `opencode_worktree_list` (the project's worktree table),
+  `automation_list` (the calling project's automations, as Claude's
+  `CronList` is allowed) and `opencode_models` (the provider and model
+  catalog). Under `unknown_tool_posture = "deny"` all sixteen were denied
+  before, since the posture governs unclassified tools only; it no longer
+  reaches them. The `capability-external` reason names a worktree or
+  session location beside an MCP server, scheduler or publication: since
+  #761 it is also the reason a worktree removal or a session move is shown.
+  Tools a host flag adds to those namespaces are not in the table and ask
+  as `unknown-native-tool`. At that tag they are `opencode_artifact_create`,
+  `opencode_artifact_read`, `opencode_artifact_update` and
+  `opencode_artifact_delete` (`artifacts`), `opencode_session_search` and
+  `opencode_session_read` (`sqlite_fts`), and `opencode_session_interrupt`
+  (`full_codemode`).
 - **Turn Code Mode off at the host on OpenCode 2 so its tools, MCP tools included, are listed directly (#760, ADR-0042).**
   `OpencodeV2PermissionRules` now emits `{"action":"execute","resource":"*","effect":"deny"}` beside the
   `external_directory` ask, so OpenCode stops offering Code Mode and lists Code Mode tools as direct
@@ -113,8 +143,8 @@ explicitly in **Breaking** notes.
   and `doctor --coverage opencode --mcp` prints a `reachability:` line. A configuration with no
   `permissions` key counts as the no-rule state. `guardrail setup` and `plane enable opencode` therefore
   re-enable a registered OpenCode 2 whose permissions lack an `execute` rule, so the repair the line
-  names is real. An operator's own `execute` rule is left alone and named. OpenCode's own Code Mode
-  tools ask as unknown until #761.
+  names is real. An operator's own `execute` rule is left alone and named. The Code Mode tools OpenCode
+  registers unconditionally, listed directly from here on, are contracted by #761.
 
 - **Contract OpenCode's Code Mode `execute` tool under `CapabilityDeny` (#748).**
   `opencodeTools` now classifies `execute` as `policy.CapabilityDeny` instead
