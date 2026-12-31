@@ -1,9 +1,12 @@
 name: CI
 
 on:
+  # A pull request branch is covered by its `pull_request` run, which is where
+  # the "Protect main" ruleset's required checks come from. A `push` run for
+  # the same commit only doubled the matrix, and with it the macOS jobs that
+  # most often wait for a runner (#621, #767).
   push:
-    branches: ["**"]
-    tags-ignore: ["**"]
+    branches: ["main"]
   pull_request:
 
 permissions:
