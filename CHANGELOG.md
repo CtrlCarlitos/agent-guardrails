@@ -6,6 +6,26 @@ explicitly in **Breaking** notes.
 
 ## Unreleased
 
+### Adapter
+- **Record a pathless read, edit or write in the OpenCode plugin's failure log (#763).**
+  When a path tool reaches the plugin's hook without a `path` (or
+  `filePath`), the engine denies it with `capability-input-missing` and the
+  identical retry usually goes through, which left nothing to investigate.
+  The plugin now writes one `pathless tool=<name>` line to
+  `plugin-failures.log` when the call arrives: the argument key names, the
+  input's shape, the path's type, and whether an earlier call to the hook
+  carried the same event object (`eventReused`) or the same input object
+  (`inputReused`). Every call is remembered, pathless or not, so the reuse
+  the issue describes, an object that an earlier call carried with its path,
+  shows on the first pathless sighting. Never a value. An input that
+  refuses to be read is recorded as `<unreadable>`, down to a revoked proxy
+  on which not even the shape can be read, and the call then goes on as
+  before: diagnostics do not change mediation. An input that cannot be
+  serialized still fails closed at the envelope, as it always has.
+  `TestOpencodePluginV2LogsAPathlessPathTool` drives the V2 hook under node,
+  checks the lines, and checks that the engine was reached for every call
+  that can be serialized.
+
 ### Ownership manifest
 - **A reconcile adopts what the merge writes, on every plane (#770).**
   `recordOwnership` takes the merged `Fragment` and adopts from it before
