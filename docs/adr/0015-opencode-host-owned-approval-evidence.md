@@ -63,15 +63,21 @@ deployment on the shell:
 - `automation_create`, unless its action is a plain prompt to a session on
   a time trigger. A shell action is started by the scheduler, outside the
   tool-call path the plugin mediates; a code action or an event watch runs
-  unattended too. A prompt automation is a prompt later, mediated when it
-  fires, and keeps the inference.
+  unattended too; a prompt to a subagent starts a child session for each
+  run. A prompt automation is a prompt later, mediated when it fires, and
+  keeps the inference.
 
 The plane contract marks the two tools and resolves the mark against the
-call's arguments; anything it cannot read is marked. The verdict of an ask
-carries the mark, the inference leaves that ask an ask and records nothing
-a retry could cash in, and the guidance offers no retry. The host dialog is
-unchanged: `host_approved` still approves a marked call, so where the host
-itself prompts, a click is the approval. Where it does not, the operator
-does the call themselves: `/automation` for a job, `git worktree remove
---force` for a worktree. The plugin still cannot raise a dialog, and
-`Automation.create` for a prompt action asserts nothing to hook.
+call's arguments by exact key, as the host matches them; anything it cannot
+read is marked, and so is a case variant or a repeat of a deciding key,
+which `encoding/json`'s struct decoding would otherwise fold into one. The
+verdict of an ask carries the mark, the inference leaves that ask an ask
+and records nothing a retry could cash in, the audit record carries the
+mark so that `guardrail explain` prints the same next step, and the
+guidance offers no retry. The host dialog is unchanged: `host_approved`
+still approves a marked call, so where the host itself prompts, a click is
+the approval. Where it does not, the operator does the call themselves,
+`git worktree remove --force` for a worktree. An automation has no such
+path: the host prompts nothing for the call, and `/automation` has the
+model call the same tool, which meets the same ask. #782 tracks an
+in-band approval. The plugin still cannot raise a dialog.

@@ -109,16 +109,21 @@ explicitly in **Breaking** notes.
   within ten minutes is approved as `ask-approved-by-retry` (ADR-0011), and
   only four `P6` shell rules were exempt. `opencode_worktree_remove` with
   `force: true`, and an `automation_create` that is not a plain prompt to a
-  session, so one that runs a shell command or a code program or watches an
-  MCP event, now need a fresh approval. The plane contract marks them, the
-  adapter resolves the mark against the call's arguments, the verdict of
-  the ask carries it, and the inference leaves that ask an ask. A call the
-  contract cannot read is marked. The host dialog still approves such a
-  call, the rule ID stays `capability-external`, and the guidance says to
-  approve in the host prompt or, where no prompt appears, that the operator
-  does the call themselves (`/automation` for a job, `git worktree remove
-  --force` for a worktree). An automation that only prompts a session keeps
-  the retry: that prompt is mediated when it fires.
+  session on a time trigger, so one that runs a shell command or a code
+  program, watches an MCP event, or prompts a subagent, now need a fresh
+  approval. The plane contract marks them, the adapter resolves the mark
+  against the call's arguments by exact key, and a case variant or a repeat
+  of a deciding key is marked too; the verdict of the ask carries it, the
+  audit record carries it, and the inference leaves that ask an ask. A call
+  the contract cannot read is marked. The host dialog still approves such a
+  call and the rule ID stays `capability-external`; the guidance and
+  `guardrail explain` say to approve in the host prompt or, where no prompt
+  appears, that the operator does the call themselves. For a worktree that
+  is `git worktree remove --force`. A shell, code or event automation has
+  no approval path on a guarded session yet: `/automation` has the model
+  call the same tool, so it meets the same ask (#782 tracks one). An
+  automation that only prompts a session keeps the retry: that prompt is
+  mediated when it fires.
 - **Contract OpenCode's own Code Mode tools, listed directly since #760 (#761).**
   `opencodeTools` gains sixteen entries, named as the host registers them
   at v2.4.3: every tool the `opencode` and `automation` namespaces and the

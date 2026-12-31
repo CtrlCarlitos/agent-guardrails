@@ -35,7 +35,13 @@ func TestFreshApprovalCallForAWorktreeRemoval(t *testing.T) {
 		{`{"directory":"/w"}`, false},
 		{`{}`, false},
 		{`{"directory":"/w","force":"true"}`, true},
+		{`{"directory":"/w","force":null}`, true},
 		{`not json`, true},
+		// The host matches keys exactly and keeps the last of a repeat. A
+		// case variant must not read as the key here, and a repeat is marked.
+		{`{"directory":"/w","force":true,"Force":false}`, true},
+		{`{"directory":"/w","force":true,"force":false}`, true},
+		{`{"directory":"/w","Force":true}`, true},
 	} {
 		if got := FreshApprovalCall(spec, json.RawMessage(tc.args)); got != tc.want {
 			t.Errorf("FreshApprovalCall(%s) = %v, want %v", tc.args, got, tc.want)
@@ -61,6 +67,19 @@ func TestFreshApprovalCallForAnAutomation(t *testing.T) {
 		{"no trigger", `{"name":"n",` + prompt + `}`, true},
 		{"unknown trigger type", `{"name":"n","trigger":{"type":"webhook"},` + prompt + `}`, true},
 		{"unreadable", `not json`, true},
+		// The host matches keys exactly. A case variant of a deciding key is
+		// a second key to the host and must not read as the first here.
+		{"case-variant action over a shell action", `{"name":"n","trigger":{"type":"every","every":"1h"},"action":{"type":"shell","command":"make"},"ACTION":{"type":"prompt","prompt":"x"}}`, true},
+		{"case-variant trigger and action over an event shell", `{"name":"n","trigger":{"type":"event","server":"s","event":"e"},"action":{"type":"shell","command":"make"},"TRIGGER":{"type":"every","every":"1h"},"ACTION":{"type":"prompt","prompt":"x"}}`, true},
+		{"case-variant type inside the trigger", `{"name":"n","trigger":{"type":"every","every":"1h","Type":"cron"},` + prompt + `}`, true},
+		{"repeated action key", `{"name":"n","trigger":{"type":"every","every":"1h"},"action":{"type":"shell","command":"make"},"action":{"type":"prompt","prompt":"x"}}`, true},
+		// A prompt to a subagent starts a child session per run: not a plain
+		// prompt to a session.
+		{"prompt to a subagent", `{"name":"n","trigger":{"type":"every","every":"1h"},"action":{"type":"prompt","prompt":"x","to":{"subagent":"general"}}}`, true},
+		{"prompt to a session", `{"name":"n","trigger":{"type":"at","at":"in 20 minutes"},"action":{"type":"prompt","prompt":"check","to":{"session":"ses_1"}}}`, false},
+		{"prompt to a subagent beside a session", `{"name":"n","trigger":{"type":"at","at":"in 20 minutes"},"action":{"type":"prompt","prompt":"check","to":{"subagent":"general","session":"ses_1"}}}`, true},
+		{"case-variant subagent", `{"name":"n","trigger":{"type":"at","at":"in 20 minutes"},"action":{"type":"prompt","prompt":"check","to":{"SUBAGENT":"general"}}}`, true},
+		{"unreadable target", `{"name":"n","trigger":{"type":"at","at":"in 20 minutes"},"action":{"type":"prompt","prompt":"check","to":"ses_1"}}`, true},
 	} {
 		if got := FreshApprovalCall(spec, json.RawMessage(tc.args)); got != tc.want {
 			t.Errorf("%s: FreshApprovalCall = %v, want %v", tc.name, got, tc.want)

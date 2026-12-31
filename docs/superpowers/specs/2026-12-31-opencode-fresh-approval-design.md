@@ -6,7 +6,16 @@ mechanisms. Size: small, one PR. As built, 2026-12-31: the mark is a set
 beside the OpenCode table, `openCodeFreshApprovalTools`, not a `ToolSpec`
 field. The entries of all four planes' tables are positional literals,
 about 160 of them, and a field would have rewritten them all for one bit.
-`FreshApprovalCall(spec, arguments)` keeps the signature below.
+`FreshApprovalCall(spec, arguments)` keeps the signature below. Also as
+built, after the branch review: the resolver matches keys exactly and marks
+a case variant or a repeat of a deciding key, because `encoding/json`'s
+struct decoding matches any case and keeps the last, which let a crafted
+object read as a prompt here while the host ran a shell action; a prompt
+to a subagent is marked, as the scope's words say and its first reading
+did not; the mark rides the audit record so `guardrail explain` prints the
+same next step, and is restored after the engine daemon's JSON round-trip;
+and the premise on which scope B was accepted, that `/automation` would
+let the operator create a job, is false (#782).
 
 ## Intent
 

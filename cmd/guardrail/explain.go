@@ -213,6 +213,7 @@ func printExplanation(rec audit.Record, records []audit.Record, stdout io.Writer
 	v := policy.Verdict{
 		Decision: policy.Decision(rec.Decision), RuleID: rec.RuleID, Reason: rec.Reason,
 		OperatorAction: rec.OperatorAction, RequestID: rec.RequestID,
+		FreshApproval: rec.FreshApproval,
 	}
 	if rec.Plane == "codex" && rec.Event == "post" {
 		line("next step", adapter.CodexPostGuidance(v))
