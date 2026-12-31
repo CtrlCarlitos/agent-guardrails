@@ -747,7 +747,7 @@ OpenCode 2 `guardrail/index.js` artifact both live there).
 | Approval broker socket (on demand; dies with `update`) | `~/.local/state/guardrail/approval/broker.sock` |
 | Repo overlay | `<repo>/guardrail.toml` — requests; only operator config grants |
 | Claude hooks + floor | `~/.claude/settings.json` (owned groups carry `id: guardrail-*`) |
-| Ownership manifests (what guardrail wrote into each plane's settings, and the prior values; `plane disable` restores from them) | `~/.local/state/guardrail/manifests/<plane>.json` |
+| Ownership manifests (what guardrail wrote into each plane's settings, and the prior values; `plane disable` restores from them) | `~/.local/state/guardrail/manifests/<plane>-<digest>.json`, one per target document (#769); `<plane>.json` is a record an earlier release wrote, read for the document it names until that document is next saved |
 | opencode plugin | `~/.local/share/guardrail/guardrail.js` |
 
 Everything under `~/.config/guardrail` and `~/.local/state/guardrail` is

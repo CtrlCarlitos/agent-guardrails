@@ -3,8 +3,12 @@
 **Status:** approach approved by the operator, 2026-12-30, in the proposal
 for the five open issues ("one record per plane and target, with the old
 per-plane file read as the record for its own target until it migrates; no
-format change"). Size: small, one PR. Code waits for #773 to merge, since
-both touch `internal/genconfig/manifest.go`.
+format change"). Size: small, one PR. Code waited for #773 to merge, since
+both touch `internal/genconfig/manifest.go`. Implemented 2026-12-30 after
+#773 merged (`98fca6a`), test first: with the new signatures and the old
+behavior, the flipped pin fails with `NoManifest` after the merge into the
+second document, and the migration test fails because a legacy record is
+read for a document it does not name; green after the behavior landed.
 
 ## Intent
 

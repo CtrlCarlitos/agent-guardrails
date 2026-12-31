@@ -84,10 +84,10 @@ func RemovePlaneFromReporting(path, plane string) (RemovalReport, error) {
 		return report, fmt.Errorf("%s is not a JSON object; refusing to overwrite", path)
 	}
 
-	manifest, _ := LoadManifest(plane)
+	manifest, _ := LoadManifest(plane, path)
 	if manifest != nil && sameTarget(manifest.Target, path) {
 		report = applyManifestRemoval(existing, manifest)
-		_ = clearManifest(plane)
+		_ = clearManifest(plane, path)
 	} else {
 		report = removeByInBandMarkers(existing, plane)
 		report.Fallback = true
@@ -237,13 +237,24 @@ func removeGuardrailHookGroups(existing map[string]any, plane string) int {
 // clearManifest drops the record once its entries are removed. A stale
 // manifest would make a later disable try to remove entries that are already
 // gone, and would make doctor report drift against a file guardrail no longer
-// owns.
-func clearManifest(plane string) error {
-	path, err := manifestPath(plane)
+// owns. The document's own file goes, and a per-plane record goes with it
+// only when it names this document (#769).
+func clearManifest(plane, path string) error {
+	file, err := ManifestPath(plane, path)
 	if err != nil {
 		return err
 	}
-	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+	if err := os.Remove(file); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	legacy, err := manifestPath(plane)
+	if err != nil {
+		return err
+	}
+	if old := readManifestFile(legacy); old == nil || !sameTarget(old.Target, path) {
+		return nil
+	}
+	if err := os.Remove(legacy); err != nil && !os.IsNotExist(err) {
 		return err
 	}
 	return nil

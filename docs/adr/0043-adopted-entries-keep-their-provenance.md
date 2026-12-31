@@ -110,10 +110,10 @@ Facts, measured 2026-12-29 against main `8e6e8bf`:
 - The promise holds for one disable. The first `plane disable` clears the
   manifest; with the record gone, the fallback removal takes the rule, as it
   does for every entry.
-- There is one manifest per plane. A merge into another document for the
-  same plane, which is what `guardrail sync` does for a repository's own
-  settings, moves the record there, and the first document's rule loses its
-  mark. #769 tracks per-target manifests.
+- There is one record per plane and target (#769). A merge into another
+  document for the same plane, which is what `guardrail sync` does for a
+  repository's own settings, used to move the record there, and the first
+  document's rule lost its mark; it now leaves both in place.
 - A pre-manifest entry the operator wrote is adopted unmarked, so a disable
   takes it. Of the two errors the manifest cannot tell apart, that is the
   milder one.

@@ -108,26 +108,26 @@ func TestDoctorOpencodeCodeModeOnWithoutRule(t *testing.T) {
 func TestDoctorOpencodeCodeModeOnWithOwnRule(t *testing.T) {
 	path := codeModeSandbox(t)
 	// The operator's rule predates any record of a deny.
-	forgetRecordedExecuteDeny(t)
+	forgetRecordedExecuteDeny(t, path)
 	assertCodeModeLine(t, path, `[{"action":"execute","resource":"*","effect":"ask"}]`, 1, opencodeCodeModeOwnRuleLine("ask", "*"))
 }
 
 func TestDoctorOpencodeCodeModeLastExecuteRuleDecides(t *testing.T) {
 	path := codeModeSandbox(t)
-	forgetRecordedExecuteDeny(t)
+	forgetRecordedExecuteDeny(t, path)
 	rules := `[{"action":"execute","resource":"*","effect":"deny"},{"action":"execute","resource":"*","effect":"allow"}]`
 	assertCodeModeLine(t, path, rules, 1, opencodeCodeModeOwnRuleLine("allow", "*"))
 }
 
 func TestDoctorOpencodeCodeModeMalformedOwnRuleIsReportedNotGuessed(t *testing.T) {
 	path := codeModeSandbox(t)
-	forgetRecordedExecuteDeny(t)
+	forgetRecordedExecuteDeny(t, path)
 	assertCodeModeLine(t, path, `[{"action":"execute","resource":"*"}]`, 1, opencodeCodeModeOwnRuleLine("missing effect", "*"))
 }
 
 func TestDoctorOpencodeCodeModeNarrowDenyIsNotOff(t *testing.T) {
 	path := codeModeSandbox(t)
-	forgetRecordedExecuteDeny(t)
+	forgetRecordedExecuteDeny(t, path)
 	assertCodeModeLine(t, path, `[{"action":"execute","resource":"serena_*","effect":"deny"}]`, 1, opencodeCodeModeOwnRuleLine("deny", "serena_*"))
 }
 
@@ -185,9 +185,9 @@ func TestDoctorReportsOpencodeCodeModeLine(t *testing.T) {
 // forgetRecordedExecuteDeny removes the execute deny from the opencode
 // ownership manifest: the state a machine is in right after upgrading from a
 // release that did not write it.
-func forgetRecordedExecuteDeny(t *testing.T) {
+func forgetRecordedExecuteDeny(t *testing.T, path string) {
 	t.Helper()
-	m, err := genconfig.LoadManifest("opencode")
+	m, err := genconfig.LoadManifest("opencode", path)
 	if err != nil || m == nil {
 		t.Fatalf("manifest not written: %v", err)
 	}
@@ -204,7 +204,7 @@ func forgetRecordedExecuteDeny(t *testing.T) {
 		t.Fatalf("dropped %d execute entries from the manifest, want 1", dropped)
 	}
 	m.Entries = kept
-	dir, err := genconfig.ManifestDir()
+	record, err := genconfig.ManifestPath("opencode", path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func forgetRecordedExecuteDeny(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "opencode.json"), raw, 0o600); err != nil {
+	if err := os.WriteFile(record, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -250,7 +250,7 @@ func TestDoctorOpencodeCodeModeOnWithoutPermissionsKey(t *testing.T) {
 // nothing once the deny is written.
 func TestSetupEnableReasonOwesAReenableUntilTheExecuteDenyIsWritten(t *testing.T) {
 	path := codeModeSandbox(t)
-	forgetRecordedExecuteDeny(t)
+	forgetRecordedExecuteDeny(t, path)
 	writePlanePermissions(t, path, `[{"action":"external_directory","resource":"*","effect":"ask"}]`)
 
 	reason, err := setupEnableReason("opencode")
@@ -279,7 +279,7 @@ func TestSetupEnableReasonOwesNothingForOffOrAnOperatorsExecuteRule(t *testing.T
 	})
 	t.Run("operator's own execute rule", func(t *testing.T) {
 		path := codeModeSandbox(t)
-		forgetRecordedExecuteDeny(t)
+		forgetRecordedExecuteDeny(t, path)
 		rules := `[{"action":"external_directory","resource":"*","effect":"ask"},{"action":"execute","resource":"*","effect":"ask"}]`
 		writePlanePermissions(t, path, rules)
 		if reason, err := setupEnableReason("opencode"); err != nil || reason != "" {
@@ -296,7 +296,7 @@ func TestSetupEnableReasonOwesNothingForOffOrAnOperatorsExecuteRule(t *testing.T
 // afterwards. An adopted rule is the operator's, and disable leaves it.
 func TestDoctorOpencodeCodeModeOwnRuleAdviceEndsRecordedAndOff(t *testing.T) {
 	path := codeModeSandbox(t)
-	forgetRecordedExecuteDeny(t)
+	forgetRecordedExecuteDeny(t, path)
 	const ownAsk = `[{"action":"external_directory","resource":"*","effect":"ask"},{"action":"execute","resource":"*","effect":"ask"}]`
 	writePlanePermissions(t, path, ownAsk)
 	assertCodeModeLine(t, path, "", 1, opencodeCodeModeOwnRuleLine("ask", "*"))
@@ -404,11 +404,11 @@ func TestDoctorOpencodeCodeModeOwnRuleLineSaysWhenDisableTakesTheRule(t *testing
 	})
 	t.Run("no manifest", func(t *testing.T) {
 		path := codeModeSandbox(t)
-		dir, err := genconfig.ManifestDir()
+		record, err := genconfig.ManifestPath("opencode", path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Remove(filepath.Join(dir, "opencode.json")); err != nil {
+		if err := os.Remove(record); err != nil {
 			t.Fatal(err)
 		}
 		writePlanePermissions(t, path, ownAsk)
@@ -416,7 +416,7 @@ func TestDoctorOpencodeCodeModeOwnRuleLineSaysWhenDisableTakesTheRule(t *testing
 	})
 	t.Run("manifest records only the plugins entry", func(t *testing.T) {
 		path := codeModeSandbox(t)
-		m, err := genconfig.LoadManifest("opencode")
+		m, err := genconfig.LoadManifest("opencode", path)
 		if err != nil || m == nil {
 			t.Fatalf("manifest not written: %v", err)
 		}
@@ -427,7 +427,7 @@ func TestDoctorOpencodeCodeModeOwnRuleLineSaysWhenDisableTakesTheRule(t *testing
 			}
 		}
 		m.Entries = kept
-		dir, err := genconfig.ManifestDir()
+		record, err := genconfig.ManifestPath("opencode", path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -435,7 +435,7 @@ func TestDoctorOpencodeCodeModeOwnRuleLineSaysWhenDisableTakesTheRule(t *testing
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, "opencode.json"), append(raw, '\n'), 0o600); err != nil {
+		if err := os.WriteFile(record, append(raw, '\n'), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		writePlanePermissions(t, path, ownAsk)
@@ -446,18 +446,18 @@ func TestDoctorOpencodeCodeModeOwnRuleLineSaysWhenDisableTakesTheRule(t *testing
 		// No manifest, as after a cleared state: the reconcile adopts the
 		// deny unmarked, and records it from then on. A container-level
 		// promise would be wrong for that very rule.
-		dir, err := genconfig.ManifestDir()
+		record, err := genconfig.ManifestPath("opencode", path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Remove(filepath.Join(dir, "opencode.json")); err != nil {
+		if err := os.Remove(record); err != nil {
 			t.Fatal(err)
 		}
 		writePlanePermissions(t, path, `[{"action":"external_directory","resource":"*","effect":"ask"},{"action":"execute","resource":"*","effect":"deny"}]`)
 		if err := enablePlaneIntegrationMode("opencode", true, false); err != nil {
 			t.Fatal(err)
 		}
-		m, err := genconfig.LoadManifest("opencode")
+		m, err := genconfig.LoadManifest("opencode", path)
 		if err != nil || m == nil {
 			t.Fatalf("manifest not written: %v", err)
 		}

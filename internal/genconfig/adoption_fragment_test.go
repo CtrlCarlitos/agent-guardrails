@@ -37,7 +37,7 @@ func TestReconcileStillAdoptsARetiredEntryFromTheLegacyList(t *testing.T) {
 	if err := ReconcilePlaneInto(path, "claude", frag); err != nil {
 		t.Fatal(err)
 	}
-	m, err := LoadManifest("claude")
+	m, err := LoadManifest("claude", path)
 	if err != nil || m == nil {
 		t.Fatalf("manifest not written: %v", err)
 	}
@@ -58,7 +58,7 @@ func TestPruneLegacyFloorLeavesARecord(t *testing.T) {
 	if err != nil || removed != 1 {
 		t.Fatalf("PruneLegacyFloor removed %d, %v; want the one retired deny", removed, err)
 	}
-	m, err := LoadManifest("claude")
+	m, err := LoadManifest("claude", path)
 	if err != nil || m == nil || len(m.Entries) == 0 {
 		t.Fatalf("PruneLegacyFloor must leave a record of what Guardrail owns here: %v, %+v", err, m)
 	}
@@ -173,13 +173,13 @@ func TestReconcileAdoptsWhatTheMergeWritesOnEveryPlane(t *testing.T) {
 			if err := MergeInto(path, frag); err != nil {
 				t.Fatal(err)
 			}
-			if m, _ := LoadManifest(tc.plane); m != nil {
+			if m, _ := LoadManifest(tc.plane, path); m != nil {
 				t.Fatalf("the fixture wrote a manifest: %+v", m)
 			}
 			if err := ReconcilePlaneInto(path, tc.plane, frag); err != nil {
 				t.Fatal(err)
 			}
-			m, err := LoadManifest(tc.plane)
+			m, err := LoadManifest(tc.plane, path)
 			if err != nil || m == nil || len(m.Entries) != tc.want {
 				t.Fatalf("after the reconcile: recorded %d entries, want the %d the merge generates (%v)", len(m.Entries), tc.want, err)
 			}

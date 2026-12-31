@@ -80,7 +80,7 @@ func TestDriftReportsStaleGuardrailEntries(t *testing.T) {
 	const pattern = "rm -rf /"
 	path := opencodeMerged(t, map[string]any{})
 
-	m, err := LoadManifest("opencode")
+	m, err := LoadManifest("opencode", path)
 	if err != nil || m == nil {
 		t.Fatal("no manifest")
 	}

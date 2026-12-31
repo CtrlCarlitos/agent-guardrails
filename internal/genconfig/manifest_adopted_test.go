@@ -1,9 +1,12 @@
 package genconfig
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/CtrlCarlitos/agent-guardrails/internal/policy"
@@ -18,11 +21,11 @@ const preManifestV2 = `{"plugins":["/state/guardrail"],"permissions":[{"action":
 // an entry the operator already had is marked, and a marked entry is left
 // in place on removal.
 
-// entriesByAction loads the opencode manifest and indexes its permission
-// entries by the rule's action.
-func entriesByAction(t *testing.T) map[string]ManifestEntry {
+// entriesByAction loads the record for the document at path and indexes its
+// permission entries by the rule's action.
+func entriesByAction(t *testing.T, path string) map[string]ManifestEntry {
 	t.Helper()
-	m, err := LoadManifest("opencode")
+	m, err := LoadManifest("opencode", path)
 	if err != nil || m == nil {
 		t.Fatalf("manifest not written: %v", err)
 	}
@@ -39,9 +42,9 @@ func entriesByAction(t *testing.T) map[string]ManifestEntry {
 	return out
 }
 
-func assertAdopted(t *testing.T, action string, want bool) {
+func assertAdopted(t *testing.T, path, action string, want bool) {
 	t.Helper()
-	entry, ok := entriesByAction(t)[action]
+	entry, ok := entriesByAction(t, path)[action]
 	if !ok {
 		t.Fatalf("no manifest entry for the %s rule", action)
 	}
@@ -72,8 +75,8 @@ func TestReconcileMarksAnEntryTheOperatorAlreadyHad(t *testing.T) {
 	if err := ReconcilePlaneInto(path, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
 		t.Fatal(err)
 	}
-	assertAdopted(t, "execute", true)
-	assertAdopted(t, "external_directory", false)
+	assertAdopted(t, path, "execute", true)
+	assertAdopted(t, path, "external_directory", false)
 	assertCleanDrift(t, path, "after the reconcile")
 }
 
@@ -86,8 +89,8 @@ func TestReconcileAdoptsUnmarkedWhenNoManifestExists(t *testing.T) {
 		if err := ReconcilePlaneInto(path, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
 			t.Fatal(err)
 		}
-		assertAdopted(t, "execute", false)
-		assertAdopted(t, "external_directory", false)
+		assertAdopted(t, path, "execute", false)
+		assertAdopted(t, path, "external_directory", false)
 		assertCleanDrift(t, path, "after the reconcile")
 	})
 	// A manifest recorded for another document is not "a manifest existed"
@@ -102,8 +105,8 @@ func TestReconcileAdoptsUnmarkedWhenNoManifestExists(t *testing.T) {
 		if err := ReconcilePlaneInto(second, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
 			t.Fatal(err)
 		}
-		assertAdopted(t, "execute", false)
-		assertAdopted(t, "external_directory", false)
+		assertAdopted(t, second, "execute", false)
+		assertAdopted(t, second, "external_directory", false)
 	})
 }
 
@@ -115,13 +118,13 @@ func TestAnEntryGuardrailAppendedIsNeverMarked(t *testing.T) {
 	if err := MergePlaneInto(path, "opencode", frag); err != nil {
 		t.Fatal(err)
 	}
-	assertAdopted(t, "external_directory", false)
-	assertAdopted(t, "execute", false)
+	assertAdopted(t, path, "external_directory", false)
+	assertAdopted(t, path, "execute", false)
 	if err := ReconcilePlaneInto(path, "opencode", frag); err != nil {
 		t.Fatal(err)
 	}
-	assertAdopted(t, "external_directory", false)
-	assertAdopted(t, "execute", false)
+	assertAdopted(t, path, "external_directory", false)
+	assertAdopted(t, path, "execute", false)
 }
 
 func TestMergeOwnershipCarriesTheMark(t *testing.T) {
@@ -141,12 +144,11 @@ func TestManifestWithoutTheAdoptedFieldReadsAsUnmarked(t *testing.T) {
 	if err := MergePlaneInto(path, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
 		t.Fatal(err)
 	}
-	dir, err := ManifestDir()
+	record, err := ManifestPath("opencode", path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	manifestPath := filepath.Join(dir, "opencode.json")
-	raw, err := os.ReadFile(manifestPath)
+	raw, err := os.ReadFile(record)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,19 +158,19 @@ func TestManifestWithoutTheAdoptedFieldReadsAsUnmarked(t *testing.T) {
 	}
 	entries, _ := doc["entries"].([]any)
 	for _, entry := range entries {
-		if record, ok := entry.(map[string]any); ok {
-			delete(record, "adopted")
+		if entryDoc, ok := entry.(map[string]any); ok {
+			delete(entryDoc, "adopted")
 		}
 	}
 	out, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(manifestPath, append(out, '\n'), 0o600); err != nil {
+	if err := os.WriteFile(record, append(out, '\n'), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	assertAdopted(t, "external_directory", false)
-	assertAdopted(t, "execute", false)
+	assertAdopted(t, path, "external_directory", false)
+	assertAdopted(t, path, "execute", false)
 }
 
 // adoptedOpenCode reaches the state #766 is about: a manifest exists, the
@@ -185,7 +187,7 @@ func adoptedOpenCode(t *testing.T) string {
 	if err := ReconcilePlaneInto(path, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
 		t.Fatal(err)
 	}
-	assertAdopted(t, "execute", true)
+	assertAdopted(t, path, "execute", true)
 	return path
 }
 
@@ -216,7 +218,7 @@ func TestDisableLeavesAdoptedEntriesAndRemovesGuardrailsOwn(t *testing.T) {
 		t.Fatalf("report = %+v; want no fallback, 1 left adopted, 2 removed (plugins entry and the external_directory ask)", report)
 	}
 	assertOnlyRule(t, path, "execute", "deny")
-	if m, _ := LoadManifest("opencode"); m != nil {
+	if m, _ := LoadManifest("opencode", path); m != nil {
 		t.Fatalf("the manifest must be cleared after removal: %+v", m)
 	}
 }
@@ -244,11 +246,11 @@ func TestDisableLeavesAnAdoptedEntryTheOperatorEditedAgain(t *testing.T) {
 // like current output go, as ADR-0028 amendment 1 records for the fallback.
 func TestFallbackRemovalStillRemovesGeneratedShapedEntries(t *testing.T) {
 	path := adoptedOpenCode(t)
-	dir, err := ManifestDir()
+	record, err := ManifestPath("opencode", path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(filepath.Join(dir, "opencode.json")); err != nil {
+	if err := os.Remove(record); err != nil {
 		t.Fatal(err)
 	}
 	report, err := RemovePlaneFromReporting(path, "opencode")
@@ -284,7 +286,7 @@ func TestAfterDisableAndEnableAnAdoptedRuleIsStaleUntilReconcile(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertCleanDrift(t, path, "after the reconcile")
-	assertAdopted(t, "execute", true)
+	assertAdopted(t, path, "execute", true)
 }
 
 // What the line promises follows the record for that very rule. An entry
@@ -346,14 +348,14 @@ func TestReconcileStaysUnmarkedAfterAPlainMergeOnAnUnrecordedHost(t *testing.T) 
 	if err := MergePlaneInto(path, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
 		t.Fatal(err)
 	}
-	if m, _ := LoadManifest("opencode"); m == nil || len(m.Entries) != 0 {
+	if m, _ := LoadManifest("opencode", path); m == nil || len(m.Entries) != 0 {
 		t.Fatalf("the plain merge must record nothing: %+v", m)
 	}
 	if err := ReconcilePlaneInto(path, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
 		t.Fatal(err)
 	}
-	assertAdopted(t, "execute", false)
-	assertAdopted(t, "external_directory", false)
+	assertAdopted(t, path, "execute", false)
+	assertAdopted(t, path, "external_directory", false)
 	// Everything the merge generates is adopted on this unrecorded host,
 	// the plugins entry included since #770: three entries, all Guardrail's.
 	report, err := RemovePlaneFromReporting(path, "opencode")
@@ -379,13 +381,13 @@ func TestClaudeReconcileStaysUnmarkedAfterAPlainMergeOnAnUnrecordedHost(t *testi
 	if err := MergePlaneInto(path, "claude", frag); err != nil {
 		t.Fatal(err)
 	}
-	if m, _ := LoadManifest("claude"); m == nil || len(m.Entries) != 0 {
+	if m, _ := LoadManifest("claude", path); m == nil || len(m.Entries) != 0 {
 		t.Fatalf("the plain merge must record nothing: %+v", m)
 	}
 	if err := ReconcilePlaneInto(path, "claude", frag); err != nil {
 		t.Fatal(err)
 	}
-	m, err := LoadManifest("claude")
+	m, err := LoadManifest("claude", path)
 	if err != nil || m == nil || len(m.Entries) == 0 {
 		t.Fatalf("the reconcile must adopt the pre-manifest hooks: %v, %+v", err, m)
 	}
@@ -409,14 +411,14 @@ func TestReconcileMarksOnlyContainersTheManifestAlreadyRecords(t *testing.T) {
 	if err := MergePlaneInto(path, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
 		t.Fatal(err)
 	}
-	if m, _ := LoadManifest("opencode"); m == nil || len(m.Entries) != 1 {
+	if m, _ := LoadManifest("opencode", path); m == nil || len(m.Entries) != 1 {
 		t.Fatalf("the plain merge must record only the plugins entry: %+v", m)
 	}
 	if err := ReconcilePlaneInto(path, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
 		t.Fatal(err)
 	}
-	assertAdopted(t, "execute", false)
-	assertAdopted(t, "external_directory", false)
+	assertAdopted(t, path, "execute", false)
+	assertAdopted(t, path, "external_directory", false)
 }
 
 // An adopted entry is the operator's: doctor must not call it missing or
@@ -466,7 +468,7 @@ func TestAGuardrailRuleReappendedAfterTheOperatorDeletedTheirsIsNotMarked(t *tes
 			if err := tc.merge(path, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
 				t.Fatal(err)
 			}
-			assertAdopted(t, "execute", false)
+			assertAdopted(t, path, "execute", false)
 			report, err := RemovePlaneFromReporting(path, "opencode")
 			if err != nil || report.Fallback || report.LeftAdopted != 0 || report.Removed != 3 {
 				t.Fatalf("disable must take every recorded entry, the re-appended rule included: %+v, %v", report, err)
@@ -475,25 +477,152 @@ func TestAGuardrailRuleReappendedAfterTheOperatorDeletedTheirsIsNotMarked(t *tes
 	}
 }
 
-// One manifest per plane: a merge into another document, which is what
-// `guardrail sync` does for a repository's own settings, moves the record
-// there, and the first document's adopted rule loses its mark. Pinned as
-// the red test for per-target manifests.
-func TestAMergeIntoAnotherDocumentRetiresTheMark(t *testing.T) {
+// #769: one record per plane and target. A merge into another document,
+// which is what `guardrail sync` does for a repository's own settings, used
+// to move the record there, and the first document's adopted rule lost its
+// mark. It now leaves both in place, and each document disables on its own.
+func TestAMergeIntoAnotherDocumentLeavesTheMark(t *testing.T) {
 	path := adoptedOpenCode(t)
 	other := writeOpencodeDoc(t, `{}`)
 	if err := MergePlaneInto(other, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
 		t.Fatal(err)
 	}
-	if report, err := DriftFor("opencode", path); err != nil || !report.NoManifest {
-		t.Fatalf("the first document's record is gone: %+v, %v", report, err)
-	}
+	assertCleanDrift(t, path, "after a merge into another document")
+	assertAdopted(t, path, "execute", true)
 	if err := ReconcilePlaneInto(path, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
 		t.Fatal(err)
 	}
-	assertAdopted(t, "execute", false)
+	assertAdopted(t, path, "execute", true)
 	report, err := RemovePlaneFromReporting(path, "opencode")
-	if err != nil || report.LeftAdopted != 0 {
-		t.Fatalf("without its record the rule is Guardrail's again: %+v, %v", report, err)
+	if err != nil || report.LeftAdopted != 1 {
+		t.Fatalf("the first document's disable must leave the adopted rule: %+v, %v", report, err)
+	}
+	assertCleanDrift(t, other, "after the first document's disable")
+	if report, err := RemovePlaneFromReporting(other, "opencode"); err != nil || report.Fallback || report.Removed != 3 {
+		t.Fatalf("the other document's disable must use its own record: %+v, %v; want the manifest path taking all 3 entries", report, err)
+	}
+}
+
+// The record's file is named for the plane and for its document: the first
+// sixteen hex characters of SHA-256 over the cleaned target path, the
+// cleaning sameTarget compares by.
+func TestManifestPathIsPerTarget(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a.json"), filepath.Join(dir, "b.json")
+	pa, err := ManifestPath("opencode", a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pb, err := ManifestPath("opencode", b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pa == pb {
+		t.Fatalf("two documents share one record file: %q", pa)
+	}
+	sum := sha256.Sum256([]byte(filepath.Clean(a)))
+	want := filepath.Join(filepath.Dir(pa), "opencode-"+hex.EncodeToString(sum[:8])+".json")
+	if pa != want {
+		t.Fatalf("ManifestPath = %q, want %q", pa, want)
+	}
+	if base := filepath.Base(pb); !strings.HasPrefix(base, "opencode-") || len(base) != len("opencode-")+16+len(".json") {
+		t.Fatalf("record file = %q, want opencode-<16 hex>.json", base)
+	}
+	unclean := filepath.Join(dir, "sub", "..", "a.json")
+	if got, err := ManifestPath("opencode", unclean); err != nil || got != pa {
+		t.Fatalf("ManifestPath of %q = %q, %v; want %q", unclean, got, err, pa)
+	}
+}
+
+// writeLegacyManifest writes a record into the per-plane file, as every
+// release before #769 did, and returns that file.
+func writeLegacyManifest(t *testing.T, plane, target string, entries []ManifestEntry) string {
+	t.Helper()
+	file, err := manifestPath(plane)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.MarshalIndent(Manifest{Version: manifestVersion, Plane: plane, Target: target, WrittenAt: "2026-12-01T00:00:00Z", Entries: entries}, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, append(raw, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
+// A record written before #769 is read for the document it names and for no
+// other. A save for another document leaves it alone; a save for its own
+// document writes the per-target file and retires it.
+func TestALegacyRecordMigratesForItsOwnDocument(t *testing.T) {
+	manifestEnv(t)
+	path := writeOpencodeDoc(t, preManifestV2)
+	other := writeOpencodeDoc(t, `{}`)
+	legacy := writeLegacyManifest(t, "opencode", path, []ManifestEntry{{
+		Kind: "permission", Path: []string{"permissions"},
+		Value: map[string]any{"action": "execute", "resource": "*", "effect": "deny"},
+	}})
+	if m, _ := LoadManifest("opencode", path); m == nil || len(m.Entries) != 1 {
+		t.Fatalf("the legacy record must be read for the document it names: %+v", m)
+	}
+	if m, _ := LoadManifest("opencode", other); m != nil {
+		t.Fatalf("a legacy record for another document is not this one's: %+v", m)
+	}
+	if report, err := DriftFor("opencode", other); err != nil || !report.NoManifest {
+		t.Fatalf("drift on the other document: %+v, %v; want no manifest", report, err)
+	}
+
+	if err := MergePlaneInto(other, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(legacy); err != nil {
+		t.Fatalf("a save for another document must leave the legacy record: %v", err)
+	}
+	if m, _ := LoadManifest("opencode", path); m == nil {
+		t.Fatal("the legacy record must still be read for its document")
+	}
+
+	if err := MergePlaneInto(path, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(legacy); !os.IsNotExist(err) {
+		t.Fatalf("a save for its own document must retire the legacy record; stat error = %v", err)
+	}
+	record, err := ManifestPath("opencode", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(record); err != nil {
+		t.Fatalf("the per-target record must exist: %v", err)
+	}
+	if m, _ := LoadManifest("opencode", path); m == nil || len(m.Entries) != 1 {
+		t.Fatalf("after the migration the document's record must hold what the legacy one did: %+v", m)
+	}
+}
+
+// A disable clears the legacy record only when it names the document.
+func TestDisableClearsALegacyRecordOnlyForItsDocument(t *testing.T) {
+	manifestEnv(t)
+	path := writeOpencodeDoc(t, preManifestV2)
+	other := writeOpencodeDoc(t, `{}`)
+	legacy := writeLegacyManifest(t, "opencode", path, []ManifestEntry{{
+		Kind: "permission", Path: []string{"permissions"},
+		Value: map[string]any{"action": "execute", "resource": "*", "effect": "deny"},
+	}})
+	if _, err := RemovePlaneFromReporting(other, "opencode"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(legacy); err != nil {
+		t.Fatalf("a disable of another document must leave the legacy record: %v", err)
+	}
+	if _, err := RemovePlaneFromReporting(path, "opencode"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(legacy); !os.IsNotExist(err) {
+		t.Fatalf("the disable must clear the legacy record for its document; stat error = %v", err)
 	}
 }
