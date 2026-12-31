@@ -7,6 +7,34 @@ explicitly in **Breaking** notes.
 ## Unreleased
 
 ### Ownership manifest
+- **A reconcile adopts what the merge writes, on every plane (#770).**
+  `recordOwnership` takes the merged `Fragment` and adopts from it before
+  the legacy list, which stays for entries a release retired. On a real host
+  that list matched next to nothing: it spelled the binary and the plugin
+  by bare name (`guardrail`, `guardrail.js`), where a settings file carries
+  the installed absolute paths. Measured on `c6e8a0e`: a reconcile on a
+  pre-manifest install or after a cleared state recorded 1 of Claude's 6
+  entries (`permissions.allow`), 0 of OpenCode 1's 1, OpenCode 2's two
+  permission rules but not `plugins`, and nothing on Codex or Antigravity.
+  Doctor read the ownership as clean, and `plane disable` took that one
+  Claude entry and nothing elsewhere, leaving every hook group and the
+  plugin registered. This release records every entry the merge generates.
+  `TestReconcileAdoptsWhatTheMergeWritesOnEveryPlane` covers the five shapes,
+  each seeded with the paths production passes: reconcile, clean drift, then
+  a disable that removes what Guardrail wrote and leaves the operator's
+  entry.
+  **Upgrading does not repair a host the earlier reconcile already
+  recorded.** Its manifest exists, so `guardrail setup` owes nothing and the
+  fixed reconcile never runs. On this release `guardrail plane disable
+  <plane>` then `guardrail plane enable <plane>` repairs it: the disable
+  clears the record, so the enable owes the reconcile, which adopts every
+  entry. `TestPlaneDisableThenEnableRepairsAHostTheReleasedReconcileRecorded`
+  runs both steps the way the approval daemon applies them, and on
+  `c6e8a0e` fails with 1, 0, 0 and 0 entries recorded against 6, 1, 3 and
+  3. Deleting `manifests/<plane>.json`
+  (`%LOCALAPPDATA%\guardrail\manifests\` on Windows,
+  `$XDG_STATE_HOME/guardrail/manifests/` elsewhere) and running `guardrail
+  setup` is the other route. #776 tracks a repair that runs by itself.
 - **An entry this release's reconcile adopts keeps its provenance: `plane disable` leaves it (#766, ADR-0043).**
   `ManifestEntry` gains an optional `adopted` field. A reconcile sets it
   only when it adopts a rule that matches current output, no entry records

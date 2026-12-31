@@ -295,7 +295,9 @@ func PruneLegacyFloor(path, plane string) (int, error) {
 	if err := writeJSONAtomic(path, doc); err != nil {
 		return 0, err
 	}
-	recordOwnership(plane, path, before, doc, true)
+	// No fragment here: this prune wrote nothing, so adoption stays on the
+	// legacy list, as it did before #770.
+	recordOwnership(plane, path, before, doc, true, nil)
 	return removed, nil
 }
 
