@@ -184,7 +184,7 @@ func snapshot(doc map[string]any) map[string]any {
 // record of everything the first merge wrote. The entries would still be in
 // the settings file with nothing left that knows they are guardrail's, which
 // is the exact condition the manifest exists to end.
-func recordOwnership(plane, target string, before, after map[string]any, reconcile bool) {
+func recordOwnership(plane, target string, before, after map[string]any, reconcile bool, merged Fragment) {
 	if plane == "" {
 		return
 	}
@@ -250,12 +250,25 @@ func recordOwnership(plane, target string, before, after map[string]any, reconci
 	// pre-manifest install (#521), so they are adopted unmarked. An identity
 	// already on record is skipped: an entry Guardrail appended is never
 	// re-marked.
-	if fragment, ok := fallbackFragment(plane); reconcile && ok {
+	//
+	// What this merge wrote comes first, so every plane's generated entries
+	// are adoption candidates (#770): before, only a legacy list for Claude
+	// and OpenCode was read, and a cleared-state Codex or Antigravity host
+	// stayed unrecorded. The legacy list follows, for entries a release
+	// retired from the fragment.
+	if reconcile {
 		claimed := make(map[string]bool, len(fresh))
 		for _, entry := range fresh {
 			claimed[entryIdentity(entry)] = true
 		}
-		for _, entry := range ownershipEntries(map[string]any{}, fragment, nil) {
+		var candidates []ManifestEntry
+		if merged != nil {
+			candidates = append(candidates, ownershipEntries(map[string]any{}, merged, nil)...)
+		}
+		if legacy, ok := legacyFloorFragment(plane); ok {
+			candidates = append(candidates, ownershipEntries(map[string]any{}, legacy, nil)...)
+		}
+		for _, entry := range candidates {
 			if claimed[entryIdentity(entry)] {
 				continue
 			}

@@ -290,7 +290,7 @@ func mergeInto(path, plane string, frag Fragment, reconcileOwnership bool) error
 		deepMerge(existing, frag)
 	}
 
-	recordOwnership(plane, path, before, existing, reconcileOwnership)
+	recordOwnership(plane, path, before, existing, reconcileOwnership, frag)
 
 	out, err := json.MarshalIndent(existing, "", "  ")
 	if err != nil {
