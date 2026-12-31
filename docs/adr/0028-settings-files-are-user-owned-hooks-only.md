@@ -328,4 +328,6 @@ at `manifests/<plane>-<digest>.json`, the digest taken from the target
 document's path. Its format is unchanged. A record an earlier release wrote
 at `<plane>.json` is read for the document it names and moves to its own
 file the first time that document is saved; nothing writes `<plane>.json`
-any more.
+any more. A `<plane>.json` that names no document, or carries another
+version, is left where it is: nothing reads it, and nothing deletes a record
+it cannot identify.

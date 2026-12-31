@@ -604,7 +604,10 @@ func TestALegacyRecordMigratesForItsOwnDocument(t *testing.T) {
 	}
 }
 
-// A disable clears the legacy record only when it names the document.
+// A disable clears the legacy record only when it names the document. The
+// other document gets a record of its own first, so that its disable takes
+// the manifest path and reaches the clear: before #769 that clear removed
+// the plane's only file, this legacy record included.
 func TestDisableClearsALegacyRecordOnlyForItsDocument(t *testing.T) {
 	manifestEnv(t)
 	path := writeOpencodeDoc(t, preManifestV2)
@@ -613,8 +616,12 @@ func TestDisableClearsALegacyRecordOnlyForItsDocument(t *testing.T) {
 		Kind: "permission", Path: []string{"permissions"},
 		Value: map[string]any{"action": "execute", "resource": "*", "effect": "deny"},
 	}})
-	if _, err := RemovePlaneFromReporting(other, "opencode"); err != nil {
+	if err := MergePlaneInto(other, "opencode", OpencodeConfigV2("/state/guardrail")); err != nil {
 		t.Fatal(err)
+	}
+	report, err := RemovePlaneFromReporting(other, "opencode")
+	if err != nil || report.Fallback {
+		t.Fatalf("the other document's disable must use its own record: %+v, %v", report, err)
 	}
 	if _, err := os.Stat(legacy); err != nil {
 		t.Fatalf("a disable of another document must leave the legacy record: %v", err)
