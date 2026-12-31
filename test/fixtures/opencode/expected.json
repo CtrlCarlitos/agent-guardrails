@@ -102,9 +102,8 @@
     "rule": "capability-external"
   },
   "automation_list.json": {
-    "decision": "ask",
-    "exit": 0,
-    "rule": "capability-external"
+    "decision": "allow",
+    "exit": 0
   },
   "automation_pause.json": {
     "decision": "ask",
@@ -146,7 +145,22 @@
     "exit": 0,
     "rule": "capability-external"
   },
+  "opencode_session_rename.json": {
+    "decision": "ask",
+    "exit": 0,
+    "rule": "capability-external"
+  },
   "opencode_read_mcp_resource.json": {
+    "decision": "ask",
+    "exit": 0,
+    "rule": "capability-external"
+  },
+  "opencode_list_mcp_events.json": {
+    "decision": "ask",
+    "exit": 0,
+    "rule": "capability-external"
+  },
+  "opencode_list_mcp_resources.json": {
     "decision": "ask",
     "exit": 0,
     "rule": "capability-external"
@@ -155,11 +169,7 @@
     "decision": "allow",
     "exit": 0
   },
-  "opencode_list_mcp_events.json": {
-    "decision": "allow",
-    "exit": 0
-  },
-  "opencode_list_mcp_resources.json": {
+  "opencode_models.json": {
     "decision": "allow",
     "exit": 0
   }

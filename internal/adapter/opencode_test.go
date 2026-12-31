@@ -363,9 +363,13 @@ func TestParseOpencodeContractsTheHostsCodeModeTools(t *testing.T) {
 		return `{"session_id":"s1","event":"pre","tool":"` + tool + `","cwd":"/repo","arguments":{"x":"y"}}`
 	}
 	for _, tool := range []string{
-		"automation_create", "automation_list", "automation_pause", "automation_resume", "automation_delete",
+		"automation_create", "automation_pause", "automation_resume", "automation_delete",
 		"generate_image", "generate_video",
-		"opencode_worktree_create", "opencode_worktree_remove", "opencode_session_move", "opencode_read_mcp_resource",
+		"opencode_worktree_create", "opencode_worktree_remove",
+		"opencode_session_move", "opencode_session_rename", "opencode_read_mcp_resource",
+		// The listers reach the configured MCP servers, so they ask like the
+		// body read.
+		"opencode_list_mcp_events", "opencode_list_mcp_resources",
 	} {
 		tc, err := ParseOpencode(strings.NewReader(envelope(tool)))
 		if err != nil {
@@ -376,7 +380,9 @@ func TestParseOpencodeContractsTheHostsCodeModeTools(t *testing.T) {
 			t.Errorf("%s: capability %q, verdict %+v; want external, ask, capability-external", tool, tc.Capability, v)
 		}
 	}
-	for _, tool := range []string{"opencode_worktree_list", "opencode_list_mcp_events", "opencode_list_mcp_resources"} {
+	// Reads of what the host already holds: the project's worktree table and
+	// automations, and the provider and model catalog.
+	for _, tool := range []string{"opencode_worktree_list", "automation_list", "opencode_models"} {
 		tc, err := ParseOpencode(strings.NewReader(envelope(tool)))
 		if err != nil {
 			t.Fatal(err)
