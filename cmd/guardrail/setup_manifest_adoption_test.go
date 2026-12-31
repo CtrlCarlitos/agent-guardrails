@@ -21,11 +21,15 @@ func TestSetupReEnablesToAdoptMissingManifest(t *testing.T) {
 	reconcilePlanes(t, filepath.Dir(filepath.Dir(a)), "codex")
 
 	// Simulate the pre-manifest install: same settings, record gone.
-	dir, err := genconfig.ManifestDir()
+	path, err := planeConfigPath("codex")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(filepath.Join(dir, "codex.json")); err != nil {
+	record, err := genconfig.ManifestPath("codex", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(record); err != nil {
 		t.Fatalf("removing the manifest: %v", err)
 	}
 
@@ -96,7 +100,11 @@ func TestPlaneDisableThenEnableRepairsAHostTheReleasedReconcileRecorded(t *testi
 		t.Run(plane, func(t *testing.T) {
 			a, _ := driftSandbox(t)
 			reconcilePlanes(t, filepath.Dir(filepath.Dir(a)), plane)
-			full, err := genconfig.LoadManifest(plane)
+			path, err := planeConfigPath(plane)
+			if err != nil {
+				t.Fatal(err)
+			}
+			full, err := genconfig.LoadManifest(plane, path)
 			if err != nil || full == nil || len(full.Entries) == 0 {
 				t.Fatalf("the reconciled host records nothing: %v, %+v", err, full)
 			}
@@ -122,11 +130,11 @@ func TestPlaneDisableThenEnableRepairsAHostTheReleasedReconcileRecorded(t *testi
 			if err != nil {
 				t.Fatal(err)
 			}
-			dir, err := genconfig.ManifestDir()
+			record, err := genconfig.ManifestPath(plane, path)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(dir, plane+".json"), raw, 0o600); err != nil {
+			if err := os.WriteFile(record, raw, 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if reason, err := setupEnableReason(plane); err != nil || reason != "" {
@@ -139,7 +147,7 @@ func TestPlaneDisableThenEnableRepairsAHostTheReleasedReconcileRecorded(t *testi
 			}
 			applyPlaneLifecycle(t, plane, "plane-enable")
 
-			repaired, err := genconfig.LoadManifest(plane)
+			repaired, err := genconfig.LoadManifest(plane, path)
 			if err != nil || repaired == nil || len(repaired.Entries) != want {
 				t.Fatalf("after disable and enable: recorded %d entries (%v); want the %d a reconcile adopts", len(repaired.Entries), err, want)
 			}

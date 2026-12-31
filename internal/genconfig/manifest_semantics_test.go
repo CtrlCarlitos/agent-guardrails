@@ -188,7 +188,7 @@ func TestRepeatedMergeDoesNotEraseTheRecord(t *testing.T) {
 			t.Fatalf("merge %d: %v", i, err)
 		}
 	}
-	m, err := LoadManifest("opencode")
+	m, err := LoadManifest("opencode", path)
 	if err != nil || m == nil {
 		t.Fatal("no manifest after repeated merges")
 	}
@@ -222,7 +222,7 @@ func TestManifestIsWellFormedWithHooksOnly(t *testing.T) {
 	if err := MergePlaneInto(path, "antigravity", AntigravityConfig("guardrail")); err != nil {
 		t.Fatal(err)
 	}
-	m, err := LoadManifest("antigravity")
+	m, err := LoadManifest("antigravity", path)
 	if err != nil || m == nil {
 		t.Fatalf("no manifest written for a hooks-only plane: %v", err)
 	}

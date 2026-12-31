@@ -27,6 +27,18 @@ explicitly in **Breaking** notes.
   that can be serialized.
 
 ### Ownership manifest
+- **One ownership record per plane and target (#769).**
+  The record's file is now `manifests/<plane>-<digest>.json`, the digest
+  taken from the target document's path. Before, there was one per plane, so
+  a merge into a second document for the same plane, which is what
+  `guardrail sync` does for a repository's own settings, moved the record
+  there: the first document then read as "no manifest", the next
+  `guardrail setup` re-enabled it, and an adopted rule lost its mark, so
+  `plane disable` deleted a rule the operator typed. Each document now
+  keeps its own record and disables on it. The record's format is unchanged.
+  A record an earlier release wrote as `manifests/<plane>.json` is still
+  read for the document it names, and moves to its own file the first time
+  that document is saved; one naming another document is left for it.
 - **A reconcile adopts what the merge writes, on every plane (#770).**
   `recordOwnership` takes the merged `Fragment` and adopts from it before
   the legacy list, which stays for entries a release retired. On a real host
@@ -51,9 +63,10 @@ explicitly in **Breaking** notes.
   entry. `TestPlaneDisableThenEnableRepairsAHostTheReleasedReconcileRecorded`
   runs both steps the way the approval daemon applies them, and on
   `c6e8a0e` fails with 1, 0, 0 and 0 entries recorded against 6, 1, 3 and
-  3. Deleting `manifests/<plane>.json`
-  (`%LOCALAPPDATA%\guardrail\manifests\` on Windows,
-  `$XDG_STATE_HOME/guardrail/manifests/` elsewhere) and running `guardrail
+  3. Deleting the plane's record file under
+  `%LOCALAPPDATA%\guardrail\manifests\` on Windows or
+  `$XDG_STATE_HOME/guardrail/manifests/` elsewhere (`<plane>.json`, or
+  `<plane>-<digest>.json` once #769 has saved it) and running `guardrail
   setup` is the other route. #776 tracks a repair that runs by itself.
 - **An entry this release's reconcile adopts keeps its provenance: `plane disable` leaves it (#766, ADR-0043).**
   `ManifestEntry` gains an optional `adopted` field. A reconcile sets it

@@ -317,3 +317,17 @@ Without the manifest, phase 1 does not remove the floor from anyone's settings
 file — it only stops generating it, and the entries already on disk stay
 forever. That is the first defect above applied to the reset itself, which is
 why this is a precondition and not a follow-up.
+
+## Amendment 2 — one record per plane and target (operator, 2026-12-30, #769)
+
+Amendment 1 placed the record at `manifests/<plane>.json`, one per plane. A
+merge into a second document for the same plane, which is what `guardrail
+sync` does for a repository's own settings, moved the record there, and the
+first document's adopted rule lost its mark (ADR-0043). The record now lives
+at `manifests/<plane>-<digest>.json`, the digest taken from the target
+document's path. Its format is unchanged. A record an earlier release wrote
+at `<plane>.json` is read for the document it names and moves to its own
+file the first time that document is saved; nothing writes `<plane>.json`
+any more. A `<plane>.json` that names no document, or carries another
+version, is left where it is: nothing reads it, and nothing deletes a record
+it cannot identify.

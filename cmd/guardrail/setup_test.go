@@ -770,11 +770,14 @@ func TestSetupReenablesAndRewritesOwnershipManifestDrift(t *testing.T) {
 	useTransport(t, []string{"approved"})
 	stubSetupGates(t, false, 0, 0)
 
-	manifestDir, err := genconfig.ManifestDir()
+	settingsPath, err := planeConfigPath("claude")
 	if err != nil {
 		t.Fatal(err)
 	}
-	manifestPath := filepath.Join(manifestDir, "claude.json")
+	manifestPath, err := genconfig.ManifestPath("claude", settingsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
 	raw, err := os.ReadFile(manifestPath)
 	if err != nil {
 		t.Fatal(err)
@@ -808,10 +811,6 @@ func TestSetupReenablesAndRewritesOwnershipManifestDrift(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	settingsPath, err := planeConfigPath("claude")
-	if err != nil {
-		t.Fatal(err)
-	}
 	report, err := genconfig.DriftFor("claude", settingsPath)
 	if err != nil {
 		t.Fatal(err)
